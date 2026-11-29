@@ -94,6 +94,9 @@ try {
   assert.equal(health.configured, true, 'Card price migrations are not ready');
   assert.equal(health.sealedConfigured, true, 'Sealed price migrations are not ready');
   assert.equal(health.service, 'public-prices');
+  const catalogue = await request('/api/set-catalogue/status');
+  assert.equal(catalogue.status, 200);
+  assert.deepEqual(await catalogue.json(), { available: false });
 
   const page = await request('/');
   assert.equal(page.status, 200);
@@ -101,7 +104,7 @@ try {
   assert.match(page.headers.get('content-type'), /text\/html/);
   assert.match(await page.text(), /<title>Monstertrade/);
   for (const [path, type] of [
-    ['/app.js', /javascript/], ['/import-worker.js', /javascript/], ['/styles.css', /text\/css/],
+    ['/app.js', /javascript/], ['/import-worker.js', /javascript/], ['/set-catalogue.js', /javascript/], ['/styles.css', /text\/css/],
     ['/assets/monstertrade-logo.jpg', /image\/jpeg/], ['/featured.json', /application\/json/],
     ['/manifest.webmanifest', /application\/(?:manifest\+)?json/], ['/sw.js', /javascript/],
     ['/assets/icon-192.png', /image\/png/], ['/assets/icon-512.png', /image\/png/],

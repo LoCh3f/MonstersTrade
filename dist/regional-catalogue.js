@@ -116,3 +116,8 @@ export async function getRegionalSet(id, lang) {
   if (index === -1) throw new Error('This set is unavailable in the regional catalogue.');
   return { id, name: catalogue.sets[index][2], cards: catalogue.cards.filter(row => row[0] === index).map(row => cardFromRow(row, catalogue, lang)) };
 }
+
+export async function getRegionalSets(lang) {
+  const catalogue = await regionalCatalogue(lang);
+  return catalogue.sets.map(([slug,code,name,total])=>({id:regId(lang,slug),code,name,total}));
+}
