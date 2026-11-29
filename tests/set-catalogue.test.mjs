@@ -5,12 +5,25 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { buildCatalogue } from '../scripts/set-catalogue-data.mjs';
-import { createPublication } from '../scripts/sync-set-catalogue.mjs';
+import { createPublication, fetchProvider } from '../scripts/sync-set-catalogue.mjs';
 import { handleSetCatalogue } from '../worker/set-catalogue.js';
 import { filterSetCards, filterSetDirectory, loadFullSet } from '../dist/set-catalogue.js';
 
 const latest='2026-11-29T08:00:00.000Z';
 const prior='2026-11-28T08:00:00.000Z';
+
+test('provider retries outlast a brief outage and leave missing optional checklists alone',async()=>{
+  const url='https://catalogue.example/it/sets/newest';
+  const delays=[];
+  let attempts=0;
+  const delay=async milliseconds=>{delays.push(milliseconds);};
+  const request=async()=>++attempts<4?new Response(null,{status:503}):Response.json({id:'newest'});
+  assert.deepEqual(await fetchProvider(url,{optional:true},{request,delay}),{id:'newest'});
+  assert.equal(attempts,4);
+  assert.deepEqual(delays,[2_000,5_000,12_000]);
+  const missing=async()=>new Response(null,{status:404});
+  assert.equal(await fetchProvider(url,{optional:true},{request:missing,delay:()=>assert.fail('Unexpected retry')}),null);
+});
 
 test('the next released expansion appears in the catalogue and Top pulls without an ID list',async t=>{
   const root=await mkdtemp(join(tmpdir(),'monstertrade-set-fixture-'));

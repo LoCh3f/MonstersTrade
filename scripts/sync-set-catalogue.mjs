@@ -1,10 +1,12 @@
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import { experimental_readRawConfig } from 'wrangler';
 import { deploymentPlan } from './deploy.mjs';
 import { buildCatalogue } from './set-catalogue-data.mjs';
@@ -14,17 +16,28 @@ const wrangler=join(dirname(require.resolve('wrangler/package.json')),'bin/wrang
 const api='https://api.tcgdex.net/v2';
 const market='https://downloads.s3.cardmarket.com/productCatalog';
 const maxStatementBytes=75_000;
+const git=promisify(execFile);
+const retryDelays=[2_000,5_000,12_000,25_000];
 
-async function fetchProvider(url,{optional=false,format='json'}={}){
-  for(let attempt=0;attempt<3;attempt++){
+async function retryProvider(operation,delay=pause){
+  for(let attempt=0;;attempt++){
     try{
-      const response=await fetch(url,{signal:AbortSignal.timeout(45_000)});
-      if(response.ok)return format==='bytes'?new Uint8Array(await response.arrayBuffer()):await response.json();
-      if(optional&&[400,404].includes(response.status))return null;
-      throw new Error(`HTTP ${response.status} from ${new URL(url).hostname}`);
-    }catch(error){if(attempt===2)throw error;}
-    await new Promise(resolve=>setTimeout(resolve,1500*(attempt+1)));
+      return await operation();
+    }catch(error){
+      if(attempt===retryDelays.length)throw error;
+      await delay(retryDelays[attempt]);
+    }
   }
+}
+
+export async function fetchProvider(url,{optional=false,format='json'}={}, {request=fetch,delay=pause}={}){
+  const {hostname,pathname}=new URL(url);
+  return retryProvider(async()=>{
+    const response=await request(url,{signal:AbortSignal.timeout(45_000)});
+    if(response.ok)return format==='bytes'?new Uint8Array(await response.arrayBuffer()):await response.json();
+    if(optional&&[400,404].includes(response.status))return null;
+    throw new Error(`HTTP ${response.status} from ${hostname}${pathname}`);
+  },delay);
 }
 
 function run(executable,args,{capture=false}={}){
@@ -35,9 +48,13 @@ function run(executable,args,{capture=false}={}){
 }
 
 async function sourceRevision(repository,branch){
-  const commit=await fetchProvider(`https://api.github.com/repos/${repository}/commits/${branch}`);
-  if(!/^[a-f0-9]{40}$/.test(commit?.sha??''))throw new Error(`No immutable source revision for ${repository}.`);
-  return commit.sha;
+  const ref=`refs/heads/${branch}`;
+  // Public Git refs avoid GitHub's shared anonymous REST API rate limit.
+  const {stdout}=await retryProvider(()=>git('git',['-c','credential.helper=','ls-remote','--exit-code','--refs',
+    `https://github.com/${repository}.git`,ref],{timeout:30_000,env:{...process.env,GIT_TERMINAL_PROMPT:'0'}}));
+  const [sha,resolved]=stdout.trim().split('\t');
+  if(resolved!==ref||!/^[a-f0-9]{40}$/.test(sha))throw new Error(`No immutable source revision for ${repository}.`);
+  return sha;
 }
 
 async function fetchCatalogue(temporary){
