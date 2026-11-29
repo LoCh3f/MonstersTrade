@@ -39,6 +39,7 @@ const localizedCardNames = [
 ];
 let westernNames, romanizedNames;
 const nativeNames = new Map();
+let speciesTitlePattern;
 
 function latinNames() {
   if (westernNames) return;
@@ -191,6 +192,21 @@ export function latinCardName(card) {
 export function pokemonNameForIds(ids) {
   if (!Array.isArray(ids)) return '';
   return [...new Set(ids.map(id => speciesNames[id]?.[0]).filter(Boolean))].join(' & ');
+}
+
+export function collectionPokemon(card) {
+  if (!speciesTitlePattern) {
+    latinNames();
+    const names = speciesNames.filter(Boolean).flatMap(row => [row[0], row[6]].filter(Boolean));
+    const escaped = [...new Set(names)].sort((a,b)=>b.length-a.length)
+      .map(name=>name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+    speciesTitlePattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+  }
+  const name = card.pokemonName || card.name;
+  const latin = [...name.normalize('NFC').matchAll(speciesTitlePattern)]
+    .map(([value])=>speciesNames[westernNames.get(nameKey(value))]?.[0]).filter(Boolean);
+  const species = latin.length ? latin : namesInPrint(card.name, marketLanguage(card.lang));
+  return [...new Set(species)].sort().join(' & ');
 }
 
 export function catalogueCardTitle(card) {

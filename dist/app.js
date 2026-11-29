@@ -12,6 +12,7 @@ import { isInstalled, promptInstallation, setupInstallation } from './install.js
 import { cardOfferKey, cardOfferReference } from './card-offers.js';
 import { isRegionalIdentity } from './regional-catalogue.js';
 import { EDITION_LABELS, findEditionPrintings, groupCardEditions } from './catalogue-editions.js';
+import { homeInsights } from './home-insights.js';
 
 const icons = {
   home:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -76,6 +77,7 @@ try {
 } catch { storageWarning = 'Browser storage is unavailable. Changes will last for this visit only; export a backup before closing.'; }
 let page = pages[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard';
 let featured = [], query = '', searchPage = 1, searchResults = [], searchError = '', searching = false, searchTicket = 0, setView = null;
+let topPulls = null, topPullsLoading = false, topPullsError = false;
 const CATALOGUE_SEARCH_DELAY = 300;
 let catalogueInput = '', catalogueSearchTimer, searchHasMore = false, searchUnavailable = [], loadingMoreEditions = false;
 let searchMoreError = '', englishSetNames = new Map();
@@ -191,6 +193,7 @@ function render() {
     input.focus({preventScroll:true});
     input.setSelectionRange(focusedInput.selectionStart,focusedInput.selectionEnd,focusedInput.selectionDirection);
   }
+  if(page==='dashboard'&&!topPulls&&!topPullsError)void loadTopPulls();
 }
 function renderPage() {
   if(page==='dashboard') return dashboard();
@@ -210,12 +213,62 @@ function dashboard() {
     ['Items collected',num(t.quantity),'cards',`${num(state.collection.filter(c=>c.kind!=='sealed').reduce((n,c)=>n+c.quantity,0))} cards · ${num(state.collection.filter(c=>c.kind==='sealed').reduce((n,c)=>n+c.quantity,0))} sealed`],
     ['Estimated difference',signedEuro(t.pricedQuantity?t.profit:null),'trend',t.quantity?'Value minus cost · valued items only':'Your collection starts here'],
   ];
-  const valuable=[...state.collection].filter(c=>effectivePrice(c)!==null).sort((a,b)=>effectivePrice(b)*b.quantity-effectivePrice(a)*a.quantity).slice(0,3);
+  const insights=homeInsights(state.collection);
   return `${heading('Overview', 'Cards, sealed products, and collection value.',button('Import','import','upload','subtle')+button('Add sealed','discover-sealed','box','subtle')+(t.quantity?button('Add cards','discover','plus','primary'):''))}
   ${!state.collection.length?`<section class="hero"><div class="hero-content"><h2>Start your collection</h2><p>Find a card and add it to your vault.</p><div class="hero-actions">${button('Find cards','discover','search','primary')}</div></div><div class="hero-art" aria-hidden="true">${[featured[2],featured[0],featured[1]].filter(Boolean).map(c=>`<img src="${esc(imageURL(c))}" alt="">`).join('')}<span class="hero-spark">✧</span></div></section>`:''}
   <section class="stats" aria-label="Collection summary">${stats.map(([label,value,symbol,note],i)=>`<div class="stat"><div class="stat-top"><span>${label}</span>${icon(symbol)}</div><div class="stat-value ${i===3&&t.profit!==0?(t.profit>0?'positive':'negative'):''}">${value}</div><div class="stat-foot">${i===3&&t.profit>0?icon('trend'):''}${note}</div></div>`).join('')}</section>
-  ${coveragePanel(state)}<div class="dashboard-grid"><section class="panel"><div class="panel-heading"><div><h2>Collection value</h2><p>Recorded collection totals</p></div><div class="range-picker" aria-label="History period">${['7','30','all'].map(r=>`<button data-range="${r}" class="${range===r?'active':''}" aria-pressed="${range===r}">${r==='all'?'All':`${r}D`}</button>`).join('')}</div></div>${chart()}<p class="day-note">These totals include additions, removals, and personal valuations. Open an item to see its price observations separately.</p></section><section class="panel"><div class="panel-heading"><h2>Collection highlights</h2><span class="small muted">By total value</span></div>${valuable.length?valuable.map((c,i)=>`<button class="top-card" data-entry="${esc(c.uid)}"><span class="rank">0${i+1}</span>${art(c)}<span class="card-summary"><strong>${esc(catalogueCardTitle(c))}</strong><small>${esc(cardSetTitle(c))} · ${c.quantity}×</small></span><span class="card-value">${euro(effectivePrice(c)*c.quantity)}</span></button>`).join(''):`<div class="small-empty">${icon('spark')}<h3>Make room for your favorites</h3><p>Your most valuable cards will find a home right here.</p><button class="text-button" data-action="discover">Discover your first card</button></div>`}</section></div>
-  <section><div class="section-heading"><div><h2>${state.collection.length?'Worth a spot in your binder':'A few collector favorites'}</h2><p>A little inspiration for your next discovery.</p></div>${button('Explore catalogue','discover',null,'subtle small-button')}</div><div class="card-grid">${featured.map(c=>cardTile(c,'catalog')).join('')}</div>${featured.length?'<p class="card-footer-note">Featured prices are saved reference snapshots, dated on each card’s detail view. Open a card to request the latest available price.</p>':'<div class="notice">The featured catalogue is unavailable. You can still search for cards.</div>'}</section>`;
+  ${coveragePanel(state)}
+  ${!t.quantity?topPullsSection():''}
+  <div class="home-insights-grid">
+    ${homeHoldings('Top by value','value',insights.top,'Valued items will appear here.')}
+    ${homeHoldings('Recent additions','recent',insights.recent,'New additions to your collection will appear here.')}
+    ${homeDistribution('Distribution by set',insights.sets)}
+    ${homeDistribution('Distribution by Pokémon',insights.pokemon)}
+  </div>
+  ${t.quantity?topPullsSection():''}
+  <section class="panel home-value-history"><div class="panel-heading"><div><h2>Collection value</h2><p>Recorded collection totals</p></div><div class="range-picker" aria-label="History period">${['7','30','all'].map(r=>`<button data-range="${r}" class="${range===r?'active':''}" aria-pressed="${range===r}">${r==='all'?'All':`${r}D`}</button>`).join('')}</div></div>${chart()}<p class="day-note">These totals include additions, removals, and personal valuations. Open an item to see its price observations separately.</p></section>`;
+}
+function homeHoldings(title,order,rows,emptyMessage) {
+  const isRecent=order==='recent';
+  const items=rows.map(({card,value})=>{
+    const caption=[cardSetTitle(card),card.localId&&`#${card.localId}`,card.quantity>1&&`${num(card.quantity)}×`].filter(Boolean).join(' · ');
+    return `<li><button class="home-holding" data-entry="${esc(card.uid)}"><span class="home-thumb" aria-hidden="true">${art(card)}</span><span class="home-item-name"><strong>${esc(catalogueCardTitle(card))}</strong><small>${esc(caption)}</small></span><span class="home-item-value"><strong>${value===null?'—':euro(value)}</strong>${isRecent?`<small>${esc(dateLabel(card.addedAt))}</small>`:''}</span></button></li>`;
+  }).join('');
+  return `<section class="panel home-insight"><div class="panel-heading"><h2>${title}</h2>${rows.length?`<button class="text-button" data-home-sort="${order}" aria-label="${isRecent?'View recent additions':'View collection by value'}">See all ${icon('chevron')}</button>`:''}</div>${items?`<ul class="home-holdings">${items}</ul>`:`<p class="muted small">${emptyMessage}</p>`}</section>`;
+}
+function homeDistribution(title,{rows,byValue,visible}) {
+  if(!rows.length)return `<section class="panel home-insight"><div class="panel-heading"><h2>${title}</h2></div><p class="muted small">Add cards to see your distribution.</p></section>`;
+  const row=group=>`<li class="home-distribution-row"><div><strong>${esc(group.label)}</strong><span>${group.valuedQuantity?euro(group.value):'—'}</span></div><div><meter min="0" max="1" value="${group.share}" aria-label="${esc(group.label)} share by ${byValue?'value':'quantity'}"></meter><small>${num(group.quantity)} ${group.quantity===1?'card':'cards'}</small></div></li>`;
+  const additional=rows.slice(visible);
+  return `<section class="panel home-insight"><div class="panel-heading"><div><h2>${title}</h2><p>${byValue?'Share of estimated card value':'Share of card copies'}</p></div></div><ul class="home-distribution">${rows.slice(0,visible).map(row).join('')}</ul>${additional.length?`<details class="home-more-groups"><summary>Show ${num(additional.length)} more</summary><ul class="home-distribution">${additional.map(row).join('')}</ul></details>`:''}</section>`;
+}
+function topPullsSection() {
+  return `<section class="home-top-pulls" aria-labelledby="home-top-pulls-heading"><div class="section-heading"><div><h2 id="home-top-pulls-heading">Top pulls</h2><p>Most valuable cards in the latest three Western TCG expansions.</p></div></div><div id="home-pulls-results" aria-live="polite">${topPullsResults()}</div></section>`;
+}
+function topPullsResults() {
+  if(topPullsError)return `<p class="notice warning">Top pulls are temporarily unavailable. <button class="text-button" data-action="retry-top-pulls">Try again</button></p>`;
+  if(!topPulls)return '<p class="muted small" role="status">Loading top pulls…</p>';
+  return `<div class="home-pull-sets">${topPulls.sets.map(set=>`<section class="panel home-pull-set"><div class="panel-heading"><div><h3>${esc(set.name)}</h3><p>${esc(dateLabel(set.releaseDate))}</p></div><button class="text-button" data-set="${esc(set.id)}" data-lang="en" aria-label="Browse ${esc(set.name)}">Browse set ${icon('chevron')}</button></div><ul class="home-pull-list">${set.cards.map(card=>`<li><button class="home-pull-card" data-pull-card="${esc(card.id)}" aria-label="${esc(card.name)} · #${esc(card.localId)} · ${euro(card.price)}"><span class="home-pull-art">${art({...card,lang:'en'})}</span><strong>${esc(card.name)}</strong><small>#${esc(card.localId)}</small><span>${euro(card.price)}</span></button></li>`).join('')}</ul></section>`).join('')}</div><p class="card-footer-note">Cardmarket trend in EUR · Snapshot ${esc(dateLabel(topPulls.marketDate))}</p>`;
+}
+async function loadTopPulls() {
+  if(topPullsLoading)return;
+  topPullsLoading=true;topPullsError=false;
+  const update=()=>{const target=document.querySelector('#home-pulls-results');if(target)target.innerHTML=topPullsResults();};
+  update();
+  try {
+    const response=await fetch('./top-pulls.json');
+    if(!response.ok)throw new Error('Top pulls could not be loaded.');
+    const data=await response.json();
+    if(!Array.isArray(data?.sets)||data.sets.length!==3||data.sets.some(set=>!Array.isArray(set.cards)||set.cards.length!==3))throw new Error('Top pulls are incomplete.');
+    topPulls=data;
+  } catch {topPullsError=true;}
+  finally {topPullsLoading=false;update();}
+}
+function openTopPull(id) {
+  const card=topPulls?.sets.flatMap(set=>set.cards).find(row=>row.id===id);
+  if(!card)return;
+  const set=topPulls.sets.find(row=>row.cards.includes(card));
+  modalShell(card.name,`<div class="home-pull-preview"><div class="home-pull-art">${art({...card,lang:'en'})}</div><div><p class="muted">${esc(set.name)} · #${esc(card.localId)} · English</p><p class="home-pull-price">${euro(card.price)}</p><p class="small muted">Cardmarket trend · ${esc(dateLabel(topPulls.marketDate))}</p><button class="button subtle" data-action="browse-pull-set" data-pull-set="${esc(card.setId)}">Browse this set ${icon('chevron')}</button></div></div>`,true);
 }
 function chart() {
   let points=state.history;
@@ -859,6 +912,11 @@ document.addEventListener('click',async event=>{
     }
     if(el.dataset.entry){const c=state.collection.find(c=>c.uid===el.dataset.entry);if(c)await openCard(c.id,c.lang,c);return;}
     if(el.dataset.wish){const c=state.wishlist.find(c=>c.uid===el.dataset.wish);if(c)await openCard(c.id,c.lang,null,c);return;}
+    if(el.dataset.pullCard){openTopPull(el.dataset.pullCard);return;}
+    if(el.dataset.homeSort==='value'||el.dataset.homeSort==='recent'){
+      collectionQuery='';binderFilter='all';kindFilter='all';languageFilter='';setFilter='';valuationFilter='';
+      sort=el.dataset.homeSort;collectionPage=1;selectedEntries.clear();navigate('collection');return;
+    }
     if(el.dataset.edition){
       const edition=groupCardEditions(searchResults,query).find(item=>item.key===el.dataset.edition);
       if(edition)await openEdition(edition);
@@ -879,6 +937,8 @@ document.addEventListener('click',async event=>{
     if(el.dataset.search){await searchCatalogue(el.dataset.search);return;}
     switch(el.dataset.action){
       case 'discover':navigate('catalog');break;
+      case 'retry-top-pulls':await loadTopPulls();break;
+      case 'browse-pull-set':closeModal();await browseSet(el.dataset.pullSet,'en');break;
       case 'discover-sealed':navigate('sealed');break;
       case 'new-sealed':await openSealed();break;
       case 'retry-sealed':await runSealedSearch();break;
