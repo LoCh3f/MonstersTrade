@@ -10,6 +10,13 @@ const cardmarket = 'https://downloads.s3.cardmarket.com/productCatalog';
 const tcgdex = 'https://api.tcgdex.net/v2/en';
 const today = new Date().toISOString().slice(0,10);
 const excludedSeries = new Set(['Pokémon TCG Pocket','Miscellaneous','Trainer kits',"McDonald's Collection",'POP']);
+// CardCorpus English 30th Celebration, CC BY 4.0, snapshot ee2eb604dd80b33eddbdb7a300022e2f3d6e36f8.
+// TCGdex lists these prints but their artwork paths return 404.
+const alternateArtwork = new Map([
+  ['30th-G','ed07baa9cd3886786d67b78c16175a95'],
+  ['30th-R','0c6698c7000230d6ee60dfd7505af409'],
+  ['30th-B','1bc35d31c4fbe03f0a15654b269eee9c'],
+]);
 const sets = [];
 
 for (const series of await readdir(dataPath,{withFileTypes:true})) {
@@ -82,7 +89,10 @@ const groups = await Promise.all(latest.map(async ([main,...subsets])=>{
     if (productCards.get(card.productId)!==card.id || seen.has(card.id)) return false;
     seen.add(card.id);
     return true;
-  }).slice(0,3);
+  }).slice(0,3).map(card=>{
+    const image=alternateArtwork.get(card.id);
+    return image?{...card,localId:`${card.localId}/RGB`,image:`https://img.cardcorpus.com/s1/480/${image}.avif`}:card;
+  });
   if (cards.length!==3) throw new Error(`Only ${cards.length} ranked cards could be verified for ${main.id}.`);
   return { id:main.id, name:metadata[0].name, releaseDate:main.releaseDate, cards };
 }));
