@@ -146,8 +146,8 @@ dialog:not(.modal-small){width:min(860px,calc(100vw - 32px))}.modal-columns{grid
 
 .home-insights-grid, .home-pull-sets { display: grid; gap: 14px; }
 .home-insights-grid, .home-top-pulls, .home-value-history { margin-block: 20px; }
-.home-insight, .home-pull-set { min-width: 0; }
-.home-insight .panel-heading, .home-pull-set .panel-heading { align-items: flex-start; margin-bottom: 12px; }
+.home-insight, .home-pull-set { min-width: 0; padding: 16px; }
+.home-insight .panel-heading, .home-pull-set .panel-heading { align-items: flex-start; padding: 0; margin-bottom: 12px; }
 .home-insight .text-button, .home-pull-set .text-button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; font-size: 12px; white-space: nowrap; }
 .home-insight .text-button svg, .home-pull-set .text-button svg { width: 14px; height: 14px; }
 .home-holdings, .home-distribution, .home-pull-list { padding: 0; margin: 0; list-style: none; }
