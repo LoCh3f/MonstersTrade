@@ -183,6 +183,15 @@ dialog:not(.modal-small){width:min(860px,calc(100vw - 32px))}.modal-columns{grid
 .home-pull-preview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 14px; align-items: start; }
 .home-pull-preview .button { margin-top: 12px; white-space: normal; }
 .home-pull-price { font-size: 24px; font-weight: 750; }
+.set-hub-back { margin-bottom: 12px; min-height: 36px; }
+.set-hub-regions { margin-bottom: 14px; }
+.set-directory-tile { height: 100%; min-width: 0; }
+.set-directory-tile h3 { overflow-wrap: anywhere; }
+.set-checklist-card { height: 100%; }
+.set-checklist-price { margin-top: 8px; font-size: 13px; font-weight: 700; }
+.set-checklist-price.muted { font-size: 11px; font-weight: 500; }
+.set-checklist-summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.set-checklist-summary span { color: var(--muted); font-size: 12px; }
 @media (min-width: 850px) { .home-insights-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (min-width: 1200px) { .home-pull-sets { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 #catalog-examples[hidden] { display: none; }

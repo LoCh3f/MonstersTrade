@@ -50,7 +50,7 @@ function marketComparison(comparison) {
   ${usd ? `<div class="market-comparison"><h4>TCGplayer · USD <time>${date(usd.updated)}</time></h4><dl>${Object.entries(usd.finishes).map(([finish,amount]) => `<div><dt>${esc(finish.replaceAll('-', ' '))}</dt><dd>${money(amount, 'USD')}</dd></div>`).join('')}</dl><p>Marketplace benchmarks in USD. Your collection total is in EUR.</p></div>` : ''}`;
 }
 
-export function marketPanel(card, bundle=null) {
+export function marketPanel(card, bundle=null, {snapshot=false}={}) {
   const q = card.market;
   const generic = bundle?.reference;
   const previous = card.lastValidMarket;
@@ -77,7 +77,7 @@ export function marketPanel(card, bundle=null) {
     ${amount == null && previous?.amount != null ? `<p>Previous observation: ${money(previous.amount)} · ${date(previous.providerUpdatedAt)}.</p>` : ''}
     ${card.variantId && (comparison?.cardmarket || comparison?.tcgplayer) ? '<p class="market-comparison-scope">Marketplace benchmarks for the card</p>' : ''}
     ${marketComparison(comparison)}
-    <div class="price-panel-actions"><button type="button" class="text-button" data-action="refresh-card-price">Check prices</button><button type="button" class="text-button" data-action="price-history">${offer ? 'Market trend history' : 'Price history'}</button>${product ? `<a href="https://www.cardmarket.com/en/Pokemon/Products?idProduct=${encodeURIComponent(product)}" target="_blank" rel="noopener noreferrer">Cardmarket ↗</a>` : ''}</div>
+    <div class="price-panel-actions">${snapshot?'<span class="muted small">Daily catalogue snapshot</span>':`<button type="button" class="text-button" data-action="refresh-card-price">Check prices</button><button type="button" class="text-button" data-action="price-history">${offer ? 'Market trend history' : 'Price history'}</button>`}${product ? `<a href="https://www.cardmarket.com/en/Pokemon/Products?idProduct=${encodeURIComponent(product)}" target="_blank" rel="noopener noreferrer">Cardmarket ↗</a>` : ''}</div>
     <details class="market-provenance"><summary>Quote details</summary><dl class="quote-details"><div><dt>Provider date</dt><dd>${date(q?.providerUpdatedAt)}</dd></div><div><dt>Last successful check</dt><dd>${date(q?.fetchedAt)}</dd></div><div><dt>Last attempt</dt><dd>${date(q?.lastAttemptAt)}</dd></div><div><dt>Metric</dt><dd>${esc(q?.metric||'legacy')}</dd></div></dl></details>
   </section><div id="card-price-history" aria-live="polite"></div>`;
 }

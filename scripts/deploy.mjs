@@ -60,6 +60,11 @@ export function executeDeployment(plan, { runCommand = spawnSync, directory = ro
     const configPath = join(temporary, 'wrangler.json');
     writeFileSync(configPath, JSON.stringify(plan.config, null, 2), { mode: 0o600 });
     for (const command of plan.commands) {
+      if(command[0]==='deploy'&&plan.commands.some(([name])=>name==='d1')&&environment.CI==='true'&&environment.DEPLOY_TARGET){
+        const seed=runCommand(process.execPath,[join(root,'scripts/sync-set-catalogue.mjs'),'--seed-if-empty',configPath],{cwd:directory,env:environment,stdio:'inherit',shell:false});
+        if(seed.error)throw seed.error;
+        if(seed.status!==0)throw new Error('The initial set catalogue could not be published.');
+      }
       const result = runCommand(process.execPath, [wrangler, ...command, '--config', configPath], { cwd: directory, env: environment, stdio: 'inherit', shell: false });
       if (result.error) throw result.error;
       if (result.status !== 0) throw new Error(`${command[0]} failed; remaining deployment steps were not run.`);
