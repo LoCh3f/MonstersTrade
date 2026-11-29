@@ -143,6 +143,48 @@ dialog:not(.modal-small){width:min(860px,calc(100vw - 32px))}.modal-columns{grid
 .edition-language strong { color: var(--text); }
 .edition-language [lang] { display: block; margin-top: 3px; font-size: 12px; }
 .edition-change { margin-bottom: 12px; }
+
+.home-insights-grid, .home-pull-sets { display: grid; gap: 14px; }
+.home-insights-grid, .home-top-pulls, .home-value-history { margin-block: 20px; }
+.home-insight, .home-pull-set { min-width: 0; padding: 16px; }
+.home-insight .panel-heading, .home-pull-set .panel-heading { align-items: flex-start; padding: 0; margin-bottom: 12px; }
+.home-insight .text-button, .home-pull-set .text-button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; font-size: 12px; white-space: nowrap; }
+.home-insight .text-button svg, .home-pull-set .text-button svg { width: 14px; height: 14px; }
+.home-holdings, .home-distribution, .home-pull-list { padding: 0; margin: 0; list-style: none; }
+.home-holdings > li + li { border-top: 1px solid var(--line); }
+.home-holding { display: grid; grid-template-columns: 35px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; padding: 7px 0; background: transparent; text-align: left; }
+.home-holding:hover .home-item-name strong { color: var(--accent); }
+.home-thumb { height: 43px; display: grid; place-items: center; overflow: hidden; border-radius: 5px; background: var(--bg); color: var(--muted); }
+.home-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.home-item-name, .home-item-value { min-width: 0; display: grid; gap: 3px; }
+.home-item-name strong, .home-item-name small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-holding strong, .home-distribution-row strong, .home-distribution-row span { font-size: 13px; }
+.home-holding small, .home-distribution-row small { font-size: 11px; color: var(--muted); }
+.home-item-value { text-align: right; }
+.home-distribution-row { padding: 6px 0; }
+.home-distribution-row > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.home-distribution-row > div + div { margin-top: 5px; }
+.home-distribution-row strong { overflow-wrap: anywhere; }
+.home-distribution-row span, .home-distribution-row small { white-space: nowrap; }
+.home-distribution-row meter { flex: 1; width: 100%; min-width: 0; height: 8px; appearance: none; background: var(--bg); border-radius: 20px; }
+.home-distribution-row meter::-webkit-meter-bar { height: 8px; background: var(--bg); border: none; border-radius: 20px; }
+.home-distribution-row meter::-webkit-meter-optimum-value { background: var(--accent); border-radius: 20px; }
+.home-distribution-row meter::-moz-meter-bar { background: var(--accent); border-radius: 20px; }
+.home-more-groups { margin-top: 8px; }
+.home-more-groups summary { padding: 8px 0; cursor: pointer; font-size: 13px; color: var(--accent); }
+.home-pull-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.home-pull-card { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; width: 100%; height: 100%; padding: 5px; border-radius: 8px; background: transparent; text-align: left; }
+.home-pull-card:hover { background: var(--bg); }
+.home-pull-card strong { font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
+.home-pull-card small { font-size: 11px; color: var(--muted); }
+.home-pull-card > span:last-child { margin-top: auto; padding-top: 3px; font-size: 13px; font-weight: 700; }
+.home-pull-art { width: 100%; aspect-ratio: 5 / 7; display: grid; place-items: center; overflow: hidden; border-radius: 7px; background: var(--bg); color: var(--muted); }
+.home-pull-art img { width: 100%; height: 100%; object-fit: contain; }
+.home-pull-preview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 14px; align-items: start; }
+.home-pull-preview .button { margin-top: 12px; white-space: normal; }
+.home-pull-price { font-size: 24px; font-weight: 750; }
+@media (min-width: 850px) { .home-insights-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (min-width: 1200px) { .home-pull-sets { grid-template-columns: repeat(3,minmax(0,1fr)); } }
 #catalog-examples[hidden] { display: none; }
 @media(max-width: 620px) {
   #catalog-form .printing-language span { display: none; }
