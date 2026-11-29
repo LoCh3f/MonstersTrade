@@ -1,0 +1,108 @@
+{
+  "catalogueRevision": "f4c5c759a18d154fba6de71d96c49a56eac73602",
+  "marketDate": "2026-11-29T01:46:47.000Z",
+  "sets": [
+    {
+      "id": "me06",
+      "name": "Delta Reign",
+      "releaseDate": "2026-11-06",
+      "cards": [
+        {
+          "id": "me06-138",
+          "image": "https://assets.tcgdex.net/en/me/me06/138",
+          "localId": "138",
+          "name": "Mega Rayquaza ex",
+          "setId": "me06",
+          "price": 247.52,
+          "productId": 918982
+        },
+        {
+          "id": "me06-141",
+          "image": "https://assets.tcgdex.net/en/me/me06/141",
+          "localId": "141",
+          "name": "Mega Rayquaza ex",
+          "setId": "me06",
+          "price": 148.4,
+          "productId": 918985
+        },
+        {
+          "id": "me06-136",
+          "image": "https://assets.tcgdex.net/en/me/me06/136",
+          "localId": "136",
+          "name": "Raikou ex",
+          "setId": "me06",
+          "price": 83.57,
+          "productId": 918980
+        }
+      ]
+    },
+    {
+      "id": "30th",
+      "name": "30th Celebration",
+      "releaseDate": "2026-09-16",
+      "cards": [
+        {
+          "id": "30th-G",
+          "image": "https://assets.tcgdex.net/en/me/30th/G",
+          "localId": "G",
+          "name": "Mew",
+          "setId": "30th",
+          "price": 2705.66,
+          "productId": 909510
+        },
+        {
+          "id": "30th-R",
+          "image": "https://assets.tcgdex.net/en/me/30th/R",
+          "localId": "R",
+          "name": "Mew",
+          "setId": "30th",
+          "price": 2476.65,
+          "productId": 909509
+        },
+        {
+          "id": "30th-B",
+          "image": "https://assets.tcgdex.net/en/me/30th/B",
+          "localId": "B",
+          "name": "Mew",
+          "setId": "30th",
+          "price": 2230.17,
+          "productId": 909511
+        }
+      ]
+    },
+    {
+      "id": "me05",
+      "name": "Pitch Black",
+      "releaseDate": "2026-07-17",
+      "cards": [
+        {
+          "id": "me05-116",
+          "image": "https://assets.tcgdex.net/en/me/me05/116",
+          "localId": "116",
+          "name": "Mega Darkrai ex",
+          "setId": "me05",
+          "price": 162.79,
+          "productId": 895901
+        },
+        {
+          "id": "me05-120",
+          "image": "https://assets.tcgdex.net/en/me/me05/120",
+          "localId": "120",
+          "name": "Mega Darkrai ex",
+          "setId": "me05",
+          "price": 129.8,
+          "productId": 895905
+        },
+        {
+          "id": "me05-117",
+          "image": "https://assets.tcgdex.net/en/me/me05/117",
+          "localId": "117",
+          "name": "Morpeko ex",
+          "setId": "me05",
+          "price": 55.84,
+          "productId": 895902
+        }
+      ]
+    }
+  ]
+}
