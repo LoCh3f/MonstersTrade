@@ -1,6 +1,7 @@
 /** Shared price provenance. Quotes describe market-wide raw-card references, not personal valuations. */
 export const PRICE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 export const PRICE_SOURCE = 'Cardmarket via TCGdex';
+export const SET_PRICE_SOURCE = 'Cardmarket price guide';
 const MAX_VARIANTS = 32;
 const cleanText = (value, max = 240) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const timestamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;

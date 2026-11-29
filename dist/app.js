@@ -3,7 +3,7 @@ import { CATALOGUE_PAGE_SIZE, searchCards, searchCardPrintings, getCard, getSet,
 import { CATALOGUE_LANGUAGES, catalogueLanguage, languageLabel, marketCardKey, marketLanguage } from './languages.js';
 import { catalogueAlias, catalogueCardTitle, catalogueQuery, catalogueSetName, printedSearchName } from './pokemon-search.js';
 import { getPrices, getPriceHistory, priceServiceHealth } from './price-client.js';
-import { normalizeQuote, quoteStatus } from './pricing.js';
+import { normalizeQuote, quoteStatus, SET_PRICE_SOURCE } from './pricing.js';
 import { priceBadge, identityLabel, coveragePanel, marketPanel, variantFields, personalFields, historyPanel } from './price-view.js';
 import { searchSealed, getSealedProduct, getSealedHistory } from './sealed-client.js';
 import { sealedFields, sealedPricePanel, sealedValuationHistory, sealedPublicHistory, sealedIdentity, sealedAttribution } from './sealed-view.js';
@@ -13,6 +13,7 @@ import { cardOfferKey, cardOfferReference } from './card-offers.js';
 import { isRegionalIdentity } from './regional-catalogue.js';
 import { EDITION_LABELS, findEditionPrintings, groupCardEditions } from './catalogue-editions.js';
 import { homeInsights } from './home-insights.js';
+import { filterSetCards, filterSetDirectory, loadFullSet, loadSetDirectory, loadSetReference, setCatalogueDocument, setRegion } from './set-catalogue.js';
 
 const icons = {
   home:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -55,7 +56,9 @@ const catalogueSetLanguage = value => {
 // Keep existing storage keys so the new brand retains every saved collection.
 const STORAGE_KEY = 'pocketvault.collection.v1';
 const MIGRATION_BACKUP_KEY = 'pocketvault.before-v2';
-const pages = {dashboard:'Overview',collection:'My collection',wishlist:'Wishlist',binders:'Binders',sets:'Set progress',catalog:'Discover cards',sealed:'Sealed products',settings:'Data & backups'};
+const pages = {dashboard:'Overview',collection:'My collection',catalog:'Discover cards','set-catalogue':'Sets',wishlist:'Wishlist',binders:'Binders',sets:'Set progress',sealed:'Sealed products',settings:'Data & backups'};
+const setRoute=()=>location.hash.match(/^#set-catalogue\/([a-z]{2}(?:-[a-z]{2})?)\/([a-zA-Z0-9][a-zA-Z0-9.+-]{0,99})$/);
+const pageFromHash=()=>setRoute()?'set-catalogue':Object.hasOwn(pages,location.hash.slice(1))?location.hash.slice(1):'dashboard';
 const ALL_PRINTINGS = 'all';
 let state = emptyState(), storageWarning = '', recoveredRaw = '', migrationBackup = '', migrationPending = false;
 let searchLanguage = ALL_PRINTINGS, catalogueSetsLanguage = 'en';
@@ -75,9 +78,10 @@ try {
   }
   catalogueSetsLanguage = catalogueLanguage(localStorage.getItem('pocketvault.lang'));
 } catch { storageWarning = 'Browser storage is unavailable. Changes will last for this visit only; export a backup before closing.'; }
-let page = pages[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard';
+let page = pageFromHash();
 let featured = [], query = '', searchPage = 1, searchResults = [], searchError = '', searching = false, searchTicket = 0, setView = null;
-let topPulls = null, topPullsLoading = false, topPullsError = false;
+let topPulls = null, topPullsLoading = false, topPullsError = false, topPullsCheckedAt = 0;
+let hubLang='en',hubDirectory=null,hubSet=null,hubId='',hubQuery='',hubSort='release',hubPage=1,hubLoading=false,hubError='',hubTicket=0;
 const CATALOGUE_SEARCH_DELAY = 300;
 let catalogueInput = '', catalogueSearchTimer, searchHasMore = false, searchUnavailable = [], loadingMoreEditions = false;
 let searchMoreError = '', englishSetNames = new Map();
@@ -90,6 +94,7 @@ let sealedQuery = '', sealedType = '', sealedPage = 1, sealedResult = null, seal
 let modalCard = null, modalEntry = null, modalWish = null, modalMode = 'collect', modalTicket = 0;
 let modalBundle = null, modalWarning = '', modalDraft = null, modalHistoryTicket = 0;
 let modalEdition = null;
+let modalSetReference = null;
 let refreshing = false, toastTimer, undoAction = null, pendingImport = null, lastAutoRefresh = 0, priceService = null;
 let activeImport = null;
 const app = document.querySelector('#app');
@@ -140,6 +145,7 @@ function navigate(next) {
   page = next;
   if (location.hash !== `#${next}`) history.replaceState(null,'',`#${next}`);
   render(); window.scrollTo({top:0,behavior:'instant'});
+  if(next==='set-catalogue')void openSetHub();
   if(next==='sealed'&&!sealedResult&&!sealedLoading)void runSealedSearch();
 }
 function heading(title, subtitle, actions = '') {
@@ -150,8 +156,8 @@ function empty(symbol,title,description,cta = 'Discover cards',action = 'discove
 }
 function skeletons() { return `<div class="card-grid collection-grid">${Array.from({length:8},()=>'<div class="skeleton"></div>').join('')}</div>`; }
 
-const pageIcons = {dashboard:'home',collection:'cards',wishlist:'heart',binders:'folder',sets:'sets',catalog:'search',sealed:'box',settings:'download'};
-const morePages = ['binders','sets','sealed','settings'];
+const pageIcons = {dashboard:'home',collection:'cards',wishlist:'heart',binders:'folder',sets:'sets',catalog:'search','set-catalogue':'sets',sealed:'box',settings:'download'};
+const morePages = ['set-catalogue','binders','sets','sealed','settings'];
 
 function pageButton(id, label=pages[id], count) {
   const active=page===id;
@@ -193,12 +199,13 @@ function render() {
     input.focus({preventScroll:true});
     input.setSelectionRange(focusedInput.selectionStart,focusedInput.selectionEnd,focusedInput.selectionDirection);
   }
-  if(page==='dashboard'&&!topPulls&&!topPullsError)void loadTopPulls();
+  if(page==='dashboard'&&!topPullsError&&Date.now()-topPullsCheckedAt>=900_000)void loadTopPulls();
 }
 function renderPage() {
   if(page==='dashboard') return dashboard();
   if(page==='collection') return collection();
   if(page==='catalog') return catalog();
+  if(page==='set-catalogue') return setHub();
   if(page==='sealed') return sealedCatalog();
   if(page==='wishlist') return wishlist();
   if(page==='binders') return binders();
@@ -214,7 +221,7 @@ function dashboard() {
     ['Estimated difference',signedEuro(t.pricedQuantity?t.profit:null),'trend',t.quantity?'Value minus cost · valued items only':'Your collection starts here'],
   ];
   const insights=homeInsights(state.collection);
-  return `${heading('Overview', 'Cards, sealed products, and collection value.',button('Import','import','upload','subtle')+button('Add sealed','discover-sealed','box','subtle')+(t.quantity?button('Add cards','discover','plus','primary'):''))}
+  return `${heading('Overview', 'Cards, sealed products, and collection value.',button('Import','import','upload','subtle')+button('Add sealed','discover-sealed','box','subtle')+button('Browse sets','open-set-hub','sets','subtle')+(t.quantity?button('Add cards','discover','plus','primary'):''))}
   ${!state.collection.length?`<section class="hero"><div class="hero-content"><h2>Start your collection</h2><p>Find a card and add it to your vault.</p><div class="hero-actions">${button('Find cards','discover','search','primary')}</div></div><div class="hero-art" aria-hidden="true">${[featured[2],featured[0],featured[1]].filter(Boolean).map(c=>`<img src="${esc(imageURL(c))}" alt="">`).join('')}<span class="hero-spark">✧</span></div></section>`:''}
   <section class="stats" aria-label="Collection summary">${stats.map(([label,value,symbol,note],i)=>`<div class="stat"><div class="stat-top"><span>${label}</span>${icon(symbol)}</div><div class="stat-value ${i===3&&t.profit!==0?(t.profit>0?'positive':'negative'):''}">${value}</div><div class="stat-foot">${i===3&&t.profit>0?icon('trend'):''}${note}</div></div>`).join('')}</section>
   ${coveragePanel(state)}
@@ -248,20 +255,23 @@ function topPullsSection() {
 function topPullsResults() {
   if(topPullsError)return `<p class="notice warning">Top pulls are temporarily unavailable. <button class="text-button" data-action="retry-top-pulls">Try again</button></p>`;
   if(!topPulls)return '<p class="muted small" role="status">Loading top pulls…</p>';
-  return `<div class="home-pull-sets">${topPulls.sets.map(set=>`<section class="panel home-pull-set"><div class="panel-heading"><div><h3>${esc(set.name)}</h3><p>${esc(dateLabel(set.releaseDate))}</p></div><button class="text-button" data-set="${esc(set.id)}" data-lang="en" aria-label="Browse ${esc(set.name)}">Browse set ${icon('chevron')}</button></div><ul class="home-pull-list">${set.cards.map(card=>`<li><button class="home-pull-card" data-pull-card="${esc(card.id)}" aria-label="${esc(card.name)} · #${esc(card.localId)} · ${euro(card.price)}"><span class="home-pull-art">${art({...card,lang:'en'})}</span><strong>${esc(card.name)}</strong><small>#${esc(card.localId)}</small><span>${euro(card.price)}</span></button></li>`).join('')}</ul></section>`).join('')}</div><p class="card-footer-note">Cardmarket trend in EUR · Snapshot ${esc(dateLabel(topPulls.marketDate))}</p>`;
+  return `<div class="home-pull-sets">${topPulls.sets.map(set=>`<section class="panel home-pull-set"><div class="panel-heading"><div><h3>${esc(set.name)}</h3><p>${esc(dateLabel(set.releaseDate))}</p></div><button class="text-button" data-hub-set="${esc(set.id)}" data-lang="en" aria-label="Browse ${esc(set.name)}">Browse set ${icon('chevron')}</button></div><ul class="home-pull-list">${set.cards.map(card=>`<li><button class="home-pull-card" data-pull-card="${esc(card.id)}" aria-label="${esc(card.name)} · #${esc(card.localId)} · ${euro(card.price)}"><span class="home-pull-art">${art({...card,lang:'en'})}</span><strong>${esc(card.name)}</strong><small>#${esc(card.localId)}</small><span>${euro(card.price)}</span></button></li>`).join('')}</ul>${set.cards.length?'':'<p class="muted small">Market quotes are pending for this release.</p>'}</section>`).join('')}</div><p class="card-footer-note">Cardmarket trend in EUR · Snapshot ${esc(dateLabel(topPulls.marketDate))}</p>`;
 }
 async function loadTopPulls() {
   if(topPullsLoading)return;
-  topPullsLoading=true;topPullsError=false;
+  topPullsLoading=true;topPullsError=false;topPullsCheckedAt=Date.now();
   const update=()=>{const target=document.querySelector('#home-pulls-results');if(target)target.innerHTML=topPullsResults();};
   update();
   try {
-    const response=await fetch('./top-pulls.json');
-    if(!response.ok)throw new Error('Top pulls could not be loaded.');
-    const data=await response.json();
-    if(!Array.isArray(data?.sets)||data.sets.length!==3||data.sets.some(set=>!Array.isArray(set.cards)||set.cards.length!==3))throw new Error('Top pulls are incomplete.');
+    let data=await setCatalogueDocument('top-pulls');
+    if(!data){
+      const response=await fetch('./top-pulls.json');
+      if(!response.ok)throw new Error('Top pulls could not be loaded.');
+      data=await response.json();
+    }
+    if(!Array.isArray(data?.sets)||data.sets.length!==3||data.sets.some(set=>!Array.isArray(set.cards)||set.cards.length>3))throw new Error('Top pulls are incomplete.');
     topPulls=data;
-  } catch {topPullsError=true;}
+  } catch {topPullsError=!topPulls;}
   finally {topPullsLoading=false;update();}
 }
 function openTopPull(id) {
@@ -486,6 +496,80 @@ function catalogResults() {
 function cataloguePagination(lastPage) {
   return `<div class="pagination"><button class="button subtle small-button" data-action="previous-page" ${searchPage===1?'disabled':''}>Previous</button><span>Page ${searchPage}</span><button class="button subtle small-button" data-action="next-page" ${lastPage?'disabled':''}>Next</button></div>`;
 }
+
+function setHub() {
+  const region=setRegion(hubLang);
+  const name=hubSet?catalogueSetName(hubSet.name,hubSet.id,hubLang):'Sets';
+  const summary=hubSet?[hubSet.displayCode,languageLabel(hubLang),hubSet.releaseDate&&dateLabel(hubSet.releaseDate)].filter(Boolean).join(' · '):'Browse Pokémon TCG and OCG releases and open their card checklists.';
+  const regionButtons=Object.entries(EDITION_LABELS).map(([value,label])=>`<button class="chip ${value===region?'active':''}" data-hub-region="${value}" aria-pressed="${value===region}">${label}</button>`).join('');
+  const languages=CATALOGUE_LANGUAGES.filter(({code})=>setRegion(code)===region);
+  const languageOptions=languages.map(({code,label})=>`<option value="${code}" ${code===hubLang?'selected':''}>${label}</option>`).join('');
+  const sorts=hubId?[['number','Card number'],['price','Highest price']]:[['release','Newest first'],['name','Name A–Z']];
+  return `${hubId?'<button class="text-button set-hub-back" data-action="open-set-hub">All sets</button>':''}${heading(esc(name),esc(summary))}
+    ${hubId?'':`<div class="chips set-hub-regions" aria-label="Catalogue region" role="group">${regionButtons}</div>`}
+    <div class="toolbar set-hub-toolbar"><div class="search-field">${icon('search')}<input type="search" id="set-hub-query" aria-label="${hubId?'Search cards in this set':'Search sets'}" placeholder="${hubId?'Card name or number…':'Set name or code…'}" value="${esc(hubQuery)}" autocomplete="off" maxlength="100"></div><div class="toolbar-group">${hubId?'':`<select id="set-hub-lang" aria-label="Set language">${languageOptions}</select>`}<select id="set-hub-sort" aria-label="${hubId?'Sort cards':'Sort sets'}">${sorts.map(([value,label])=>`<option value="${value}" ${value===hubSort?'selected':''}>${label}</option>`).join('')}</select></div></div>
+    <div id="set-hub-results" aria-busy="${hubLoading}">${setHubResults()}</div>`;
+}
+
+function setHubResults() {
+  if(hubLoading)return skeletons();
+  if(hubError)return empty('info','Couldn’t load this catalogue',esc(hubError),'Try again','retry-set-hub');
+  const matches=hubId?filterSetCards(hubSet?.cards||[],hubQuery,hubSort):filterSetDirectory(hubDirectory?.sets||[],hubQuery,hubSort);
+  if(!matches.length)return empty(hubId?'cards':'sets',hubQuery?'No matches':hubId?'Checklist pending':'No sets found',hubQuery?'Try a different search.':'The source has no entries for this selection yet.','','');
+  const visible=matches.slice((hubPage-1)*CATALOGUE_PAGE_SIZE,hubPage*CATALOGUE_PAGE_SIZE);
+  const pages=Math.ceil(matches.length/CATALOGUE_PAGE_SIZE);
+  const pagination=pages>1?`<div class="pagination"><button class="button subtle small-button" data-action="hub-previous" ${hubPage===1?'disabled':''}>Previous</button><span>Page ${hubPage} of ${pages}</span><button class="button subtle small-button" data-action="hub-next" ${hubPage>=pages?'disabled':''}>Next</button></div>`:'';
+  if(!hubId){
+    const tiles=visible.map(set=>`<button class="set-tile set-directory-tile" data-hub-set="${esc(set.id)}" data-lang="${hubLang}"><span class="set-tile-top">${icon('sets')}<span class="set-code">${esc(set.code||set.id)}</span></span><h3>${esc(catalogueSetName(set.name,set.id,hubLang))}</h3><p>${[set.releaseDate&&dateLabel(set.releaseDate),Number.isInteger(set.total)&&`${num(set.total)} cards`].filter(Boolean).map(esc).join(' · ')}</p></button>`).join('');
+    return `<div class="result-note"><span>${num(matches.length)} sets</span></div><div class="set-grid">${tiles}</div>${pagination}`;
+  }
+  const owned=new Map();
+  for(const card of state.collection){
+    if(card.kind==='sealed'||card.lang!==hubLang)continue;
+    const key=card.id.toLowerCase();
+    owned.set(key,(owned.get(key)||0)+card.quantity);
+  }
+  const collected=hubSet.cards.filter(card=>owned.has(card.id.toLowerCase())).length;
+  const cards=visible.map(card=>{
+    const quantity=owned.get(card.id.toLowerCase()), title=catalogueCardTitle(card);
+    return `<article class="pokemon-card"><button class="card-open set-checklist-card" data-hub-card="${esc(card.id)}" aria-label="View ${esc(title)} · #${esc(card.localId)}"><div class="card-art">${art(card)}${quantity?`<span class="card-badge">${num(quantity)} owned</span>`:''}</div><div class="card-name">${esc(title)}</div><div class="card-set">${esc([card.localId&&`#${card.localId}`,card.rarity].filter(Boolean).join(' · '))}</div><div class="set-checklist-price ${card.reference?'':'muted'}">${card.reference?euro(card.reference.amount):'Price unavailable'}</div></button></article>`;
+  }).join('');
+  return `<div class="set-checklist-summary"><strong>${num(collected)} / ${num(hubSet.cards.length)} collected</strong><span>${hubSet.marketDate?`Cardmarket trend · ${esc(dateLabel(hubSet.marketDate))}`:'Prices appear when a market reference is available.'}</span></div><div class="result-note"><span>${num(matches.length)} cards</span></div><div class="card-grid collection-grid">${cards}</div>${pagination}`;
+}
+
+function updateSetHub() {
+  const target=document.querySelector('#set-hub-results');
+  if(target){target.innerHTML=setHubResults();target.setAttribute('aria-busy',String(hubLoading));}
+}
+
+async function openSetHub(id='',language=hubLang,{fromHash=false}={}) {
+  const ticket=++hubTicket;
+  const lang=catalogueLanguage(language);
+  if(hubLang!==lang)hubDirectory=null;
+  hubLang=lang;hubId=id;hubSet=null;hubQuery='';hubSort=id?'number':'release';hubPage=1;hubError='';hubLoading=true;
+  page='set-catalogue';
+  if(!fromHash){
+    const hash=id?`#set-catalogue/${lang}/${id}`:'#set-catalogue';
+    if(location.hash!==hash)history.replaceState(null,'',hash);
+  }
+  render();window.scrollTo({top:0,behavior:'instant'});
+  try {
+    const directory=await loadSetDirectory(lang);
+    if(ticket!==hubTicket)return;
+    hubDirectory=directory;
+    if(id){
+      const set=await loadFullSet(id,lang,directory.sets.find(entry=>entry.id===id));
+      if(ticket!==hubTicket)return;
+      hubSet=set;
+    }
+  }catch(error){if(ticket===hubTicket)hubError=error.message;}
+  finally {if(ticket===hubTicket){hubLoading=false;if(page==='set-catalogue')render();}}
+}
+
+function loadSetHubRoute(){
+  const route=setRoute();
+  void openSetHub(route?.[2]||'',route?.[1]||hubLang,{fromHash:true});
+}
 async function browseCatalogueSets() {
   const ticket=cancelCatalogueSearch();
   listingSets=true;setView=null;lastSetRequest=null;query='';catalogueInput='';searchPage=1;searching=true;searchError='';
@@ -603,7 +687,7 @@ function modalShell(title,body,small=false) {
   modal.innerHTML=`<div class="modal-header"><h2 id="modal-title">${esc(title)}</h2><button class="icon-button" data-action="close-modal" aria-label="Close dialog">${icon('close')}</button></div><div class="modal-body">${body}</div>`;
   if(!modal.open)modal.showModal();
 }
-function closeModal(){++modalTicket;++modalHistoryTicket;activeImport?.abort();activeImport=null;modal.close();modalCard=null;modalEntry=null;modalWish=null;modalBundle=null;modalDraft=null;modalWarning='';modalEdition=null;pendingImport=null;}
+function closeModal(){++modalTicket;++modalHistoryTicket;activeImport?.abort();activeImport=null;modal.close();modalCard=null;modalEntry=null;modalWish=null;modalBundle=null;modalDraft=null;modalWarning='';modalEdition=null;modalSetReference=null;pendingImport=null;}
 function ensureMarket(card) {
   if(card.market)return card;
   const variants=(card.variants||card.variantOptions||[]).map(v=>({...v,quote:v.quote||normalizeQuote({amount:null,currency:'EUR',mapping:'unverified'})}));
@@ -612,6 +696,15 @@ function ensureMarket(card) {
 function priceFailure(card,message) {
   const prepared=ensureMarket(card);
   return {...prepared,market:{...prepared.market,lastAttemptAt:new Date().toISOString(),lastError:message}};
+}
+function setGuideQuote({amount,productId,marketDate}) {
+  return normalizeQuote({amount,productId,providerUpdatedAt:marketDate,fetchedAt:new Date().toISOString(),currency:'EUR',source:SET_PRICE_SOURCE,mapping:'generic'});
+}
+async function savedSetGuide(card) {
+  const updated=await loadSetReference(card.setId,card.id);
+  const old=card.market;
+  if(updated&&Date.parse(updated.marketDate)>=(Date.parse(old.providerUpdatedAt)||-Infinity))return updated;
+  return {amount:old.amount,productId:old.productId,marketDate:old.providerUpdatedAt};
 }
 function renderEditionPrintings({checking=false,unavailable=[]}={}) {
   const edition=modalEdition;
@@ -636,15 +729,19 @@ async function openEdition(edition) {
   modalEdition={...edition,printings};
   renderEditionPrintings({unavailable});
 }
-async function openCard(id,language='en',entry=null,wish=null,edition=null) {
+async function openCard(id,language='en',entry=null,wish=null,edition=null,selection=null) {
   if(entry?.kind==='sealed'||wish?.kind==='sealed'){await openSealed(id,entry,wish);return;}
   const ticket=++modalTicket;++modalHistoryTicket;
   modalCard=null;modalBundle=null;modalWarning='';modalDraft=null;modalEntry=entry;modalWish=wish;modalMode=wish?'wish':'collect';modalEdition=edition;
+  const saved=entry||wish;
+  modalSetReference=selection?.reference||null;
+  const savedGuide=saved?.market?.source===SET_PRICE_SOURCE;
   modalShell('Card details','<div class="loading"><span class="spinner"></span>Loading card and price references…</div>');
   const regional=isRegionalIdentity(id,language);
-  const [details,prices]=await Promise.allSettled([
-    entry||wish?Promise.resolve(structuredClone(entry||wish)):getCard(id,language),
-    regional?null:getPrices(id,{lang:language}),
+  const [details,prices,guide]=await Promise.allSettled([
+    entry||wish||regional&&selection?Promise.resolve(structuredClone(entry||wish||selection)):getCard(id,language),
+    regional||modalSetReference||savedGuide?null:getPrices(id,{lang:language}),
+    savedGuide?savedSetGuide(saved):null,
   ]);
   if(ticket!==modalTicket||!modal.open)return;
   if(details.status==='fulfilled'){
@@ -653,13 +750,18 @@ async function openCard(id,language='en',entry=null,wish=null,edition=null) {
     modalCard=ensureMarket({...card,pokemonName:card.pokemonName||result?.pokemonName});
   }
   else {
-    const saved=featured.find(c=>c.id===id&&c.lang===language);
-    if(!saved){modalShell('Couldn’t load this card',`<p class="muted">${esc(details.reason.message)}</p><div class="modal-actions">${button('Close','close-modal',null,'subtle')}</div>`);return;}
-    modalCard=ensureMarket(saved);modalWarning='Showing bundled card details. '+details.reason.message;
+    const fallback=selection||featured.find(c=>c.id===id&&c.lang===language);
+    if(!fallback){modalShell('Couldn’t load this card',`<p class="muted">${esc(details.reason.message)}</p><div class="modal-actions">${button('Close','close-modal',null,'subtle')}</div>`);return;}
+    modalCard=ensureMarket(fallback);modalWarning='Showing saved catalogue details. '+details.reason.message;
   }
   if(prices.status==='fulfilled'){
     if(prices.value){modalBundle=prices.value;modalCard=applyMarketUpdate(modalCard,modalBundle);}
   }else{modalWarning=[modalWarning,prices.reason.message].filter(Boolean).join(' ');modalCard=priceFailure(modalCard,prices.reason.message);}
+  if(savedGuide&&guide.status==='fulfilled')modalSetReference=guide.value;
+  if(modalSetReference&&!modalCard.variantId){
+    const market=setGuideQuote(modalSetReference);
+    modalCard={...modalCard,market,price:market.amount,priceUpdated:market.providerUpdatedAt,priceSource:market.source,comparison:null};
+  }
   renderCardModal();
 }
 async function openSealed(id=null,entry=null,wish=null) {
@@ -752,6 +854,10 @@ function captureCardDraft() {
     const choice=(modalCard.variants||[]).find(v=>v.id===variantId);
     modalCard={...modalCard,variantId,variantLabel:choice?.label||'Unspecified variant',market:normalizeQuote({amount:null,currency:'EUR',mapping:variantId?'unverified':'generic'}),lastValidMarket:null,price:null,priceUpdated:null};
     if(modalBundle)modalCard=applyMarketUpdate(modalCard,modalBundle);
+    else if(!variantId&&modalSetReference){
+      const market=setGuideQuote(modalSetReference);
+      modalCard={...modalCard,market,price:market.amount,priceUpdated:market.providerUpdatedAt,priceSource:market.source};
+    }
   }
 }
 function renderCardModal() {
@@ -762,7 +868,7 @@ function renderCardModal() {
   const setCode=regional?c.setCode:c.setId;
   const market=regional
     ? '<p class="notice">This regional printing can be saved with a personal valuation.</p>'
-    : marketPanel({...c,condition:wishMode?'Near Mint':d.condition||c.condition},modalBundle);
+    : marketPanel({...c,condition:wishMode?'Near Mint':d.condition||c.condition},modalBundle,{snapshot:Boolean(modalSetReference)});
   const changeLanguage=modalEdition?'<button class="button subtle small-button edition-change" data-action="edition-languages">Change printing language</button>':'';
   modalShell(title,`${changeLanguage}${modalWarning?`<div class="notice warning">${esc(modalWarning)}</div>`:''}<div class="modal-columns"><div class="modal-art-column">${imageURL(c)?`<a href="${esc(imageURL(c,true))}" target="_blank" rel="noopener noreferrer" aria-label="Open full-size card image"><img class="modal-image" src="${esc(imageURL(c,true))}" alt="${esc(title)}"></a>`:icon('cards')}<p class="modal-card-meta">${title!==c.name?`<span lang="${esc(c.lang)}">${esc(c.name)}</span><br>`:''}${esc(catalogueSetName(c.setName,c.setId,c.lang))}${setCode&&marketLanguage(c.lang)!=='en'?` · ${esc(setCode)}`:''}<br>#${esc(c.localId)} · ${esc(languageLabel(c.lang))}<br>${esc(c.rarity)}</p></div><div><div id="market-panel">${market}</div><form id="card-form">${variantFields(c)}${wishMode?`<div class="form-field"><label for="target-price">Your target price (€)</label><input id="target-price" name="target" type="number" min="0" max="1000000000" step="0.01" value="${esc(d.target??w?.target??c.price??0)}" required></div><p class="form-hint">${marketLanguage(c.lang)==='en'?'Targets use current market references.':'This target is saved for reference until a language-specific market quote is available.'}</p>`:`<div class="form-row"><div class="form-field"><label for="card-quantity">Quantity</label><input id="card-quantity" name="quantity" type="number" min="1" max="1000000" step="1" value="${esc(d.quantity??e?.quantity??1)}" required></div><div class="form-field"><label for="card-cost">Cost per card (€)</label><input id="card-cost" name="cost" type="number" min="0" max="1000000000" step="0.01" value="${esc(d.cost??(e?.cost!==undefined?Number(e.cost.toFixed(2)):0))}" ${d.costEdited?'data-edited="true"':''} required></div></div><div class="form-row"><div class="form-field"><label for="card-condition">Condition</label><select id="card-condition" name="condition">${CONDITIONS.map(condition=>`<option ${condition===(d.condition??e?.condition??'Near Mint')?'selected':''}>${condition}</option>`).join('')}</select></div><div class="form-field"><label for="card-binder">Binder</label><select id="card-binder" name="binderId">${state.binders.map(b=>`<option value="${esc(b.id)}" ${b.id===(d.binderId??e?.binderId??state.binders[0].id)?'selected':''}>${esc(b.name)}</option>`).join('')}</select></div></div><p class="form-hint">Purchase cost is per card and stays separate from its valuation.</p>${personalFields(c)}`}<div id="form-error" class="form-error" role="alert"></div><div class="modal-actions"><button class="button primary" type="submit">${icon(wishMode?'heart':'plus')}${wishMode?w?'Save target':'Save to wishlist':e?'Save changes':'Add to collection'}</button></div></form><div class="modal-subtle"><button data-action="toggle-modal-mode">${wishMode?'Add to collection instead':'Save to wishlist instead'}</button>${(wishMode&&w)||(!wishMode&&e)?'<button data-action="remove-card">Remove</button>':''}</div></div></div>`);
   const form=document.querySelector('#card-form');
@@ -875,7 +981,7 @@ async function refreshPrices({automatic=false}={}) {
   if(recoveredRaw||migrationPending){if(!automatic)toast('Back up and resolve the saved-data warning before refreshing.');return;}
   const eligible=[...state.collection,...state.wishlist].filter(hasSharedPrice);
   const keyFor=c=>c.kind==='sealed'?`sealed:${c.id}`:`card:${cardOfferKey(c.id,c.lang)||marketCardKey(c.id,marketLanguage(c.lang))}`;
-  const identities=new Map(eligible.map(c=>[keyFor(c),{id:c.id,kind:c.kind||'card',lang:c.lang}]));
+  const identities=new Map(eligible.map(c=>[keyFor(c),c]));
   const all=[...identities.keys()];
   if(!all.length){if(!automatic)toast('No linked market references to refresh. Open a custom sealed product to record a new valuation.');return;}
   const cards=all.slice(refreshCursor,refreshCursor+100);
@@ -883,7 +989,15 @@ async function refreshPrices({automatic=false}={}) {
   refreshing=true;lastAutoRefresh=Date.now();
   if(!automatic)toast('Checking shared price references…');
   const updates=new Map(),errors=new Map();let index=0;
-  async function worker(){while(index<cards.length){const key=cards[index++],{id,kind,lang}=identities.get(key);try{updates.set(key,await (kind==='sealed'?getSealedProduct(id,{force:!automatic}):getPrices(id,{force:!automatic,lang})));}catch(error){errors.set(key,error.message);}}}
+  async function worker(){while(index<cards.length){
+    const key=cards[index++],card=identities.get(key),{id,kind,lang}=card;
+    try{
+      if(card.market?.source===SET_PRICE_SOURCE){
+        const reference=setGuideQuote(await savedSetGuide(card));
+        updates.set(key,{cardId:id,catalogueLanguage:marketLanguage(lang),reference,variants:card.variants||[],fetchedAt:reference.fetchedAt});
+      }else updates.set(key,await (kind==='sealed'?getSealedProduct(id,{force:!automatic}):getPrices(id,{force:!automatic,lang})));
+    }catch(error){errors.set(key,error.message);}
+  }}
   await Promise.all(Array.from({length:Math.min(3,cards.length)},worker));
   try{
     const merge=c=>updates.has(keyFor(c))?(c.kind==='sealed'?applySealedMarketUpdate(c,updates.get(keyFor(c))):applyMarketUpdate(c,{...updates.get(keyFor(c)),cardId:c.id})):errors.has(keyFor(c))?priceFailure(c,errors.get(keyFor(c))):c;
@@ -911,6 +1025,13 @@ document.addEventListener('click',async event=>{
       return;
     }
     if(el.dataset.entry){const c=state.collection.find(c=>c.uid===el.dataset.entry);if(c)await openCard(c.id,c.lang,c);return;}
+    if(el.dataset.hubRegion){await openSetHub('',el.dataset.hubRegion==='ocg'?'ja':'en');return;}
+    if(el.dataset.hubSet){await openSetHub(el.dataset.hubSet,el.dataset.lang);return;}
+    if(el.dataset.hubCard){
+      const card=hubSet?.cards.find(item=>item.id===el.dataset.hubCard);
+      if(card)await openCard(card.id,card.lang,null,null,null,card);
+      return;
+    }
     if(el.dataset.wish){const c=state.wishlist.find(c=>c.uid===el.dataset.wish);if(c)await openCard(c.id,c.lang,null,c);return;}
     if(el.dataset.pullCard){openTopPull(el.dataset.pullCard);return;}
     if(el.dataset.homeSort==='value'||el.dataset.homeSort==='recent'){
@@ -938,7 +1059,11 @@ document.addEventListener('click',async event=>{
     switch(el.dataset.action){
       case 'discover':navigate('catalog');break;
       case 'retry-top-pulls':await loadTopPulls();break;
-      case 'browse-pull-set':closeModal();await browseSet(el.dataset.pullSet,'en');break;
+      case 'browse-pull-set':closeModal();await openSetHub(el.dataset.pullSet,'en');break;
+      case 'open-set-hub':await openSetHub();break;
+      case 'retry-set-hub':await openSetHub(hubId,hubLang);break;
+      case 'hub-previous':if(hubPage>1){hubPage--;updateSetHub();}break;
+      case 'hub-next':hubPage++;updateSetHub();break;
       case 'discover-sealed':navigate('sealed');break;
       case 'new-sealed':await openSealed();break;
       case 'retry-sealed':await runSealedSearch();break;
@@ -1037,6 +1162,7 @@ document.addEventListener('input',event=>{
     else void searchCatalogue(event.target.value,{debounce:true});
   }
   if(event.target.id==='collection-search'){collectionQuery=event.target.value;updateCollectionResults(true);}
+  if(event.target.id==='set-hub-query'){hubQuery=event.target.value;hubPage=1;updateSetHub();}
   if(['card-cost','sealed-cost'].includes(event.target.id))event.target.dataset.edited='true';
 });
 document.addEventListener('compositionend',event=>{
@@ -1070,13 +1196,15 @@ document.addEventListener('change',event=>{
     selectCatalogueLanguage(event.target.value);event.target.value=catalogueSetsLanguage;
     void browseCatalogueSets();
   }
+  if(event.target.id==='set-hub-lang')void openSetHub('',event.target.value);
+  if(event.target.id==='set-hub-sort'){hubSort=event.target.value;hubPage=1;updateSetHub();}
   if(event.target.id==='import-file'){readImport(event.target.files[0]);event.target.value='';}
 });
 document.addEventListener('keydown',event=>{
   if(event.key==='/'&&!modal.open&&!['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName)){event.preventDefault();navigate('catalog');document.querySelector('#catalog-query')?.focus();}
 });
 modal.addEventListener('cancel',closeModal);
-window.addEventListener('hashchange',()=>{page=pages[location.hash.slice(1)]?location.hash.slice(1):'dashboard';render();if(page==='sealed'&&!sealedResult&&!sealedLoading)void runSealedSearch();});
+window.addEventListener('hashchange',()=>{page=pageFromHash();if(page==='set-catalogue'){loadSetHubRoute();return;}render();if(page==='sealed'&&!sealedResult&&!sealedLoading)void runSealedSearch();});
 window.addEventListener('storage',event=>{
   if(event.key!==STORAGE_KEY)return;
   try{state=event.newValue?normalizeState(JSON.parse(event.newValue)):emptyState();selectedEntries.clear();closeModal();render();toast('Your vault was updated in another tab.');}
@@ -1089,6 +1217,7 @@ setupInstallation(()=>{
   if(button)button.hidden=true;
 });
 render();
+if(page==='set-catalogue')loadSetHubRoute();
 if(page==='sealed')void runSealedSearch();
 try {const response=await fetch('./featured.json');if(response.ok)featured=await response.json();if(page==='dashboard')render();else if(page==='catalog')updateCatalog();}catch{}
 if(state.collection.length&&!recoveredRaw&&!migrationPending){try{commit(state,true,'visit');}catch{}}

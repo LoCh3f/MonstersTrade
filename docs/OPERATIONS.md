@@ -4,6 +4,14 @@ Collections and personal valuations stay in browser storage. Cloudflare holds on
 
 CardTrader offers for the reviewed catalogue are enabled by the `CARDTRADER_MARKET_TOKEN` Worker secret. Use credentials approved for publishing market prices. Provision the secret in staging first and verify the four product mappings and Italian and English responses before enabling production. The public endpoint serves condition-level prices after filtering marketplace records. D1 only stores those aggregate observations, with a 24-hour fetch interval per product and language and a 15-minute retry interval on provider failure. [CardTrader market API access](https://static.cardtrader.com/en/pages/terms-of-service.html) · [Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
+## Sets and Top pulls
+
+The **Sync set catalogue** GitHub Actions workflow runs daily on `main` at 07:37 UTC for production. Run it manually on `main` with the desired target to refresh staging or production. The initial GitHub deployment seeds the empty set catalogue after migrations. Existing production and staging secrets and database IDs are used separately. The workflow publishes catalogue data without a Worker code deployment.
+
+The generator reads the public TCGdex database, TCGdex set APIs, the CardCorpus regional catalogue and the Cardmarket price guide. It joins positive market prices using explicit TCGdex product IDs and Cardmarket expansion membership. If a product is shared by distinct catalogue cards, the set does not show it as the exact card's price. Regional printings without supported prices can still be added to a collection. The app does not send holdings to the catalogue sync job.
+
+The public `/api/set-catalogue/status` endpoint returns the active generation and publication time. Each update uploads the complete generation before changing the active pointer. A failed build or an older price feed keeps the previous generation available. If prices are pending for a new release, inspect its `index/en`, `checklist/en/<id>` and `prices/<id>` responses before retrying. The latest release is eligible for the Home ranking as soon as it is published by the card catalogue.
+
 ## Request limits and capacity
 
 Production and staging have independent rate-limit namespaces. The general allowance is 120 requests per minute so one normal collection refresh of at most 100 items fits with navigation requests. New or retryable unconfirmed card lookups have a separate 10-per-minute limit. Requests beyond a limit receive HTTP 429 with `Retry-After`; clients retain previous prices.
