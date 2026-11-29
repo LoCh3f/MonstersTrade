@@ -43,8 +43,8 @@
       "cards": [
         {
           "id": "30th-G",
-          "image": "https://assets.tcgdex.net/en/me/30th/G",
-          "localId": "G",
+          "image": "https://img.cardcorpus.com/s1/480/ed07baa9cd3886786d67b78c16175a95.avif",
+          "localId": "G/RGB",
           "name": "Mew",
           "setId": "30th",
           "price": 2705.66,
@@ -52,8 +52,8 @@
         },
         {
           "id": "30th-R",
-          "image": "https://assets.tcgdex.net/en/me/30th/R",
-          "localId": "R",
+          "image": "https://img.cardcorpus.com/s1/480/0c6698c7000230d6ee60dfd7505af409.avif",
+          "localId": "R/RGB",
           "name": "Mew",
           "setId": "30th",
           "price": 2476.65,
@@ -61,8 +61,8 @@
         },
         {
           "id": "30th-B",
-          "image": "https://assets.tcgdex.net/en/me/30th/B",
-          "localId": "B",
+          "image": "https://img.cardcorpus.com/s1/480/1bc35d31c4fbe03f0a15654b269eee9c.avif",
+          "localId": "B/RGB",
           "name": "Mew",
           "setId": "30th",
           "price": 2230.17,
