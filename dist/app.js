@@ -175,7 +175,7 @@ function render() {
     <div class="app-shell">
       <header class="topbar">
         <div class="breadcrumb">
-          <a class="brand-wordmark" href="#dashboard" data-page="dashboard" aria-label="Monstertrade overview">Monster<span>trade</span></a>
+          <a class="brand-wordmark" href="#dashboard" data-page="dashboard" aria-label="MonsterTrade overview">Monster<span>Trade</span></a>
           ${icon('chevron')}<strong>${pages[page]}</strong>
         </div>
         <div class="top-actions">
