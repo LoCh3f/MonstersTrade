@@ -1,9 +1,12 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CATALOGUE_LANGUAGES } from '../dist/languages.js';
-import { mergeSetDirectories } from '../dist/set-catalogue.js';
+import { mergeSetDirectories, setArtworkURL } from '../dist/set-catalogue.js';
 
 export const REGIONAL_CATALOGUES = Object.freeze({ko:'korean','zh-cn':'zh-hans','zh-tw':'zh-hant',th:'thai',id:'indonesian'});
+const ARTWORK_CATALOGUES = Object.freeze({en:'english',it:'italian',es:'spanish',fr:'french',de:'german',
+  pt:'portuguese',nl:'dutch',pl:'polish',ru:'russian',ja:'japanese',...REGIONAL_CATALOGUES});
+export const SET_CATALOGUE_METADATA=Object.freeze({artworkVersion:1});
 const physicalId=/^[a-zA-Z0-9][a-zA-Z0-9.+-]{0,99}$/;
 const ISO_DAY=/^\d{4}-\d{2}-\d{2}$/;
 const excludedSeries=new Set(['Pokémon TCG Pocket']);
@@ -27,7 +30,9 @@ async function prepareChecklists(directories,docs,download){
         .map(({id,name,localId,image})=>({id,name,localId:String(localId??''),image}));
       if(new Set(cards.map(card=>card.id)).size!==cards.length)throw new Error(`Duplicate card in ${lang}/${set.id}.`);
       if(cards.length)set.total=cards.length;
-      docs.set(`checklist/${lang}/${set.id}`,{...set,name:result.name||set.name,
+      set.logo||=setArtworkURL(result.logo,'logo');
+      set.symbol||=setArtworkURL(result.symbol,'symbol');
+      docs.set(`checklist/${lang}/${set.id}`,{...set,name:result.name?.trim()||set.name,
         releaseDate:result.releaseDate||set.releaseDate,cardCount:result.cardCount,cards});
     }
   }));
@@ -35,6 +40,19 @@ async function prepareChecklists(directories,docs,download){
 
 export function physicalSetId(value){
   return typeof value==='string'&&physicalId.test(value)&&!value.includes('..');
+}
+
+const normalizedSetText=value=>String(value??'').normalize('NFKC').trim().toLowerCase();
+const printedCode=value=>normalizedSetText(value).split(/\s+/)[0];
+
+function artworkForSet(set,code,candidates){
+  const sameCode=candidates.filter(candidate=>printedCode(candidate.printedCode)===printedCode(code));
+  const name=normalizedSetText(set.name);
+  const sameName=(sameCode.length?sameCode:candidates)
+    .filter(candidate=>[candidate.name,candidate.englishName].some(value=>normalizedSetText(value)===name));
+  const match=sameCode.length===1?sameCode[0]:sameName.length===1?sameName[0]:null;
+  return {logo:setArtworkURL(match?.logo,'logo')||setArtworkURL(set.logo,'logo'),
+    symbol:setArtworkURL(match?.symbol,'symbol')||setArtworkURL(set.symbol,'symbol')};
 }
 
 async function seriesSets(path, isWestern){
@@ -70,7 +88,8 @@ export function buildRegionalDocuments(lang,source,day){
     const slug=set.id.split('/').at(-1),id=`cc-${lang}-${slug}`;
     const date=set.released?.date??'';
     if(!physicalSetId(id)||typeof set.name!=='string'||date>day&&ISO_DAY.test(date))continue;
-    const entry={id,name:set.englishName||set.name,nativeName:set.name,code:set.printedCode||'',releaseDate:date,total:0};
+    const entry={id,name:(set.englishName||set.name).trim(),nativeName:set.name.trim(),code:set.printedCode||'',releaseDate:date,total:0,
+      logo:setArtworkURL(set.logo,'logo'),symbol:setArtworkURL(set.symbol,'symbol')};
     const detail={...entry,cards:[]};
     setBySourceId.set(set.id,detail);
   }
@@ -121,7 +140,7 @@ export function rankTopPulls(sets,priceDocuments,setDetails,marketDate){
   })};
 }
 
-export async function buildCatalogue({sourceRoot,download,loadRegional,marketGuide,marketProducts,now=new Date()}){
+export async function buildCatalogue({sourceRoot,download,loadRegional,loadSetArtwork=async()=>[],marketGuide,marketProducts,now=new Date()}){
   const marketTimestamp=Date.parse(marketGuide.createdAt);
   if(marketGuide.version!==1||marketProducts.version!==1||!Array.isArray(marketGuide.priceGuides)||!Array.isArray(marketProducts.products)
     ||!Number.isFinite(marketTimestamp)||marketTimestamp>now.getTime()+300_000||!marketGuide.priceGuides.length||!marketProducts.products.length){
@@ -133,15 +152,20 @@ export async function buildCatalogue({sourceRoot,download,loadRegional,marketGui
   const digital=new Set((await download('en/series/tcgp')).sets.map(set=>set.id.toLowerCase()));
   const directories=new Map();
   for(const {code} of CATALOGUE_LANGUAGES){
-    const provider=await download(`${code}/sets`);
+    const regionalSource=REGIONAL_CATALOGUES[code];
+    const [provider,regional,artwork]=await Promise.all([
+      download(`${code}/sets`),regionalSource?loadRegional(code,regionalSource):null,
+      regionalSource?[]:loadSetArtwork(ARTWORK_CATALOGUES[code]),
+    ]);
     if(!Array.isArray(provider))throw new Error(`Unexpected TCGdex set list for ${code}.`);
     const providerSets=provider.flatMap(set=>{
       if(!physicalSetId(set.id)||typeof set.name!=='string'||digital.has(set.id.toLowerCase()))return [];
       const reference=(asian.has(set.id.toLowerCase())&&['ja','ko','zh-tw','zh-cn','th','id'].includes(code)?asian:western).get(set.id.toLowerCase());
       if(reference?.releaseDate>day)return [];
-      return [{id:set.id,name:set.name,code:reference?.code||set.id,releaseDate:reference?.releaseDate||'',total:set.cardCount?.total??0}];
+      const editionCode=reference?.code||set.id;
+      return [{id:set.id,name:set.name.trim(),code:editionCode,releaseDate:reference?.releaseDate||'',total:set.cardCount?.total??0,
+        ...artworkForSet(set,editionCode,regional?.sets??artwork)}];
     }).reverse();
-    const regional=Object.hasOwn(REGIONAL_CATALOGUES,code)?await loadRegional(code,REGIONAL_CATALOGUES[code]):null;
     const regionalDocuments=regional?buildRegionalDocuments(code,regional,day):{docs:[],index:[]};
     for(const [key,value] of regionalDocuments.docs)docs.set(key,value);
     const sets=mergeSetDirectories(providerSets,regionalDocuments.index);
@@ -207,5 +231,6 @@ export async function buildCatalogue({sourceRoot,download,loadRegional,marketGui
     if(detail)topDetails.set(set.id,detail);
   }
   docs.set('top-pulls',rankTopPulls(released,priceDocuments,topDetails,marketDate));
+  docs.set('metadata',SET_CATALOGUE_METADATA);
   return {docs,marketDate,publishedAt:now.toISOString()};
 }
