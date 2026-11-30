@@ -65,6 +65,9 @@ test('set catalogue language DOM input is canonical before rendering or requesti
   const payload = '<img src=x onerror=alert(1)>';
   await handlers.get('click')({ target: { closest: () => ({ dataset: { action: 'browse-catalogue-sets' } }) } });
   assert.match(node('#app').innerHTML, /aria-label="Set language"/);
+  const catalogue = node('#app').innerHTML;
+  assert.match(catalogue, /class="brand-wordmark"[^>]+>Monster<span>Trade<\/span><\/a>/);
+  assert.match(catalogue, /id="catalog-set-shortcut"[^>]*><button[^>]+>Browse sets<\/button><\/div>/);
   const select = { id: 'catalog-lang', value: payload };
   handlers.get('change')({ target: select });
   await new Promise(setImmediate);

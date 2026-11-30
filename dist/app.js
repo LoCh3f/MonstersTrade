@@ -175,7 +175,7 @@ function render() {
     <div class="app-shell">
       <header class="topbar">
         <div class="breadcrumb">
-          <a class="brand-wordmark" href="#dashboard" data-page="dashboard" aria-label="Monstertrade overview">Monster<span>trade</span></a>
+          <a class="brand-wordmark" href="#dashboard" data-page="dashboard" aria-label="MonsterTrade overview">Monster<span>Trade</span></a>
           ${icon('chevron')}<strong>${pages[page]}</strong>
         </div>
         <div class="top-actions">
@@ -459,13 +459,12 @@ function withSetArtwork(set,artwork) {
 
 function catalog() {
   const language=catalogueViewLanguage();
-  const examples=['Blastoise','Charizard ex 151','Pikachu','Caramella Rara'];
   const subtitle='Find Western (TCG) and Asian (OCG) editions by name or card ID. Open an edition to choose its language.';
   const setLanguage=listingSets||lastSetRequest
     ? `<label class="printing-language" for="catalog-lang"><span>Set language</span><select id="catalog-lang" aria-label="Set language">${CATALOGUE_LANGUAGES.map(({code,label})=>`<option value="${code}" ${language===code?'selected':''}>${label}</option>`).join('')}${!CATALOGUE_LANGUAGES.some(item=>item.code===language)?`<option value="${esc(language)}" selected>${esc(languageLabel(language))}</option>`:''}</select></label>` : '';
   return `${heading(setView?setIdentity(setView,language):'Discover cards',setView?`${esc(languageLabel(language))} · ${esc(setView.id)}`:subtitle)}
-  <form id="catalog-form" class="toolbar"><div class="search-field">${icon('search')}<input id="catalog-query" type="search" aria-label="Search cards by name or catalogue ID" aria-controls="catalog-results" placeholder="Blastoise or a card ID…" value="${esc(catalogueInput)}" autocomplete="off" maxlength="100"></div><div class="toolbar-group">${setLanguage}<button class="button primary" type="submit">${icon('search')}Search</button></div></form>
-  <div class="chips" id="catalog-examples" ${catalogueInput.trim()?'hidden':''}><button class="chip ${listingSets?'active':''}" data-action="browse-catalogue-sets">Browse sets</button>${examples.map(name=>`<button class="chip" data-search="${esc(name)}">${esc(name)}</button>`).join('')}${setView||listingSets?'<button class="chip" data-action="clear-search">Clear</button>':''}</div><div id="catalog-results" aria-busy="${searching||loadingMoreEditions}">${catalogResults()}</div>`;
+  <form id="catalog-form" class="toolbar"><div class="search-field">${icon('search')}<input id="catalog-query" type="search" aria-label="Search cards by name or catalogue ID" aria-controls="catalog-results" placeholder="Card name or ID…" value="${esc(catalogueInput)}" autocomplete="off" maxlength="100"></div><div class="toolbar-group">${setLanguage}<button class="button primary" type="submit">${icon('search')}Search</button></div></form>
+  <div class="chips" id="catalog-set-shortcut" ${catalogueInput.trim()?'hidden':''}><button type="button" class="chip ${listingSets?'active':''}" data-action="browse-catalogue-sets">Browse sets</button></div><div id="catalog-results" aria-busy="${searching||loadingMoreEditions}">${catalogResults()}</div>`;
 }
 function editionSetTitle(edition) {
   const {card,setName,region}=edition;
@@ -669,8 +668,8 @@ function updateCatalog() {
   if(container){container.innerHTML=catalogResults();container.setAttribute('aria-busy',String(searching||loadingMoreEditions));}
   const select=document.querySelector('#catalog-lang');
   if(select)select.value=catalogueViewLanguage();
-  const examples=document.querySelector('#catalog-examples');
-  if(examples)examples.hidden=Boolean(catalogueInput.trim());
+  const setShortcut=document.querySelector('#catalog-set-shortcut');
+  if(setShortcut)setShortcut.hidden=Boolean(catalogueInput.trim());
 }
 function selectCatalogueLanguage(value) {
   catalogueSetsLanguage=catalogueLanguage(value);
@@ -1081,7 +1080,6 @@ document.addEventListener('click',async event=>{
     if(el.dataset.view){view=el.dataset.view;render();return;}
     if(el.dataset.range){range=el.dataset.range;render();return;}
     if(el.dataset.historyDays){await showPriceHistory(Number(el.dataset.historyDays));return;}
-    if(el.dataset.search){await searchCatalogue(el.dataset.search);return;}
     switch(el.dataset.action){
       case 'discover':navigate('catalog');break;
       case 'retry-top-pulls':await loadTopPulls();break;
@@ -1128,7 +1126,6 @@ document.addEventListener('click',async event=>{
       case 'collection-previous':if(collectionPage>1){collectionPage--;updateCollectionResults();}break;
       case 'collection-next':collectionPage++;updateCollectionResults();break;
       case 'browse-catalogue-sets':await browseCatalogueSets();break;
-      case 'clear-search':await searchCatalogue('');break;
       case 'retry-search':if(listingSets)await browseCatalogueSets();else if(lastSetRequest)await browseSet(lastSetRequest.id,lastSetRequest.lang);else if(query)await runSearch();else{searchError='';render();}break;
       case 'previous-page':if(searchPage>1&&(setView||listingSets)){searchPage--;updateCatalog();}break;
       case 'next-page':if(setView||listingSets){searchPage++;updateCatalog();}break;
