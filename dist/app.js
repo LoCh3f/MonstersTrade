@@ -13,7 +13,7 @@ import { cardOfferKey, cardOfferReference } from './card-offers.js';
 import { isRegionalIdentity } from './regional-catalogue.js';
 import { EDITION_LABELS, findEditionPrintings, groupCardEditions } from './catalogue-editions.js';
 import { homeInsights } from './home-insights.js';
-import { filterSetCards, filterSetDirectory, loadFullSet, loadSetDirectory, loadSetReference, setCatalogueDocument, setRegion } from './set-catalogue.js';
+import { filterSetCards, filterSetDirectory, loadFullSet, loadSetDirectory, loadSetReference, setArtworkURL, setCatalogueDocument, setRegion } from './set-catalogue.js';
 
 const icons = {
   home:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
@@ -187,7 +187,7 @@ function render() {
       <main id="main" class="main" tabindex="-1">
         ${storageWarning?`<div class="notice warning">${esc(storageWarning)} <button class="text-button" data-page="settings">Manage backups</button></div>`:''}
         ${renderPage()}
-        <footer class="footer"><span>Monstertrade</span><span>Card data &amp; market references by <a href="https://tcgdex.dev" target="_blank" rel="noopener noreferrer">TCGdex</a> · Independent fan project</span><div>${sealedAttribution()}<p class="photo-source">Pokémon species names: <a href="./POKEAPI-LICENSE.txt">PokéAPI</a>. Regional catalogue data: <a href="https://github.com/cardcorpus/pokemon-card-dataset" target="_blank" rel="noopener noreferrer">CardCorpus</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. Card images: TCGdex and CardCorpus. Sealed catalogue images: TCGplayer. Images are reference illustrations; check language and edition.</p></div></footer>
+        <footer class="footer"><span>Monstertrade</span><span>Card data &amp; market references by <a href="https://tcgdex.dev" target="_blank" rel="noopener noreferrer">TCGdex</a> · Independent fan project</span><div>${sealedAttribution()}<p class="photo-source">Pokémon species names: <a href="./POKEAPI-LICENSE.txt">PokéAPI</a>. Supplemental catalogue data: <a href="https://github.com/cardcorpus/pokemon-card-dataset" target="_blank" rel="noopener noreferrer">CardCorpus</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>. Card and set artwork: TCGdex and CardCorpus. Sealed catalogue images: TCGplayer. Images are reference illustrations; check language and edition.</p></div></footer>
       </main>
     </div>
     <nav class="mobile-nav" aria-label="Mobile navigation">
@@ -437,14 +437,33 @@ function collectionResults() {
 function catalogueViewLanguage() {
   return lastSetRequest?.lang ?? (listingSets ? catalogueSetsLanguage : query ? searchLanguage : ALL_PRINTINGS);
 }
+const setCount=(value,singular)=>`${num(value)} ${singular}${value===1?'':'s'}`;
+
+function setIdentity(set,lang,lazy=false) {
+  const sourceName=(set.nativeName||set.name).trim();
+  const title=catalogueSetName(set.name.trim(),set.id,lang);
+  const logo=setArtworkURL(set.logo,'logo'),symbol=setArtworkURL(set.symbol,'symbol');
+  const mark=logo||symbol;
+  return `<span class="set-identity">${mark?`<img class="set-mark" data-set-mark="${logo?'logo':'symbol'}" ${logo&&symbol&&logo!==symbol?`data-fallback-symbol="${esc(symbol)}"`:''} src="${esc(mark)}" alt="" ${lazy?'loading="lazy"':''} decoding="async" referrerpolicy="no-referrer">`:''}<span class="set-identity-name">${esc(title)}${sourceName!==title?`<span class="set-native-name" lang="${esc(lang)}">${esc(sourceName)}</span>`:''}</span></span>`;
+}
+
+function setDirectoryTile(set,lang,dedicated=false) {
+  const total=set.cardCount?.total??set.total;
+  const meta=[set.releaseDate&&dateLabel(set.releaseDate),Number.isInteger(total)?setCount(total,'card'):''].filter(Boolean);
+  return `<button class="set-tile set-directory-tile" data-${dedicated?'hub-set':'set'}="${esc(set.id)}" data-lang="${esc(lang)}"><span class="set-code">${esc(set.code||set.id)}</span><span class="set-tile-title">${setIdentity(set,lang,true)}</span>${meta.length?`<span class="set-tile-meta">${esc(meta.join(' · '))}</span>`:''}</button>`;
+}
+
+function withSetArtwork(set,artwork) {
+  return {...set,logo:artwork?.logo||set.logo,symbol:artwork?.symbol||set.symbol};
+}
+
 function catalog() {
   const language=catalogueViewLanguage();
   const examples=['Blastoise','Charizard ex 151','Pikachu','Caramella Rara'];
-  const setName=setView?catalogueSetName(setView.name,setView.id,language):'';
   const subtitle='Find Western (TCG) and Asian (OCG) editions by name or card ID. Open an edition to choose its language.';
   const setLanguage=listingSets||lastSetRequest
     ? `<label class="printing-language" for="catalog-lang"><span>Set language</span><select id="catalog-lang" aria-label="Set language">${CATALOGUE_LANGUAGES.map(({code,label})=>`<option value="${code}" ${language===code?'selected':''}>${label}</option>`).join('')}${!CATALOGUE_LANGUAGES.some(item=>item.code===language)?`<option value="${esc(language)}" selected>${esc(languageLabel(language))}</option>`:''}</select></label>` : '';
-  return `${heading(setView?esc(setName):'Discover cards',setView?`${esc(languageLabel(language))} · ${esc(setView.id)}${setName!==setView.name?` · ${esc(setView.name)}`:''}`:subtitle)}
+  return `${heading(setView?setIdentity(setView,language):'Discover cards',setView?`${esc(languageLabel(language))} · ${esc(setView.id)}`:subtitle)}
   <form id="catalog-form" class="toolbar"><div class="search-field">${icon('search')}<input id="catalog-query" type="search" aria-label="Search cards by name or catalogue ID" aria-controls="catalog-results" placeholder="Blastoise or a card ID…" value="${esc(catalogueInput)}" autocomplete="off" maxlength="100"></div><div class="toolbar-group">${setLanguage}<button class="button primary" type="submit">${icon('search')}Search</button></div></form>
   <div class="chips" id="catalog-examples" ${catalogueInput.trim()?'hidden':''}><button class="chip ${listingSets?'active':''}" data-action="browse-catalogue-sets">Browse sets</button>${examples.map(name=>`<button class="chip" data-search="${esc(name)}">${esc(name)}</button>`).join('')}${setView||listingSets?'<button class="chip" data-action="clear-search">Clear</button>':''}</div><div id="catalog-results" aria-busy="${searching||loadingMoreEditions}">${catalogResults()}</div>`;
 }
@@ -469,7 +488,7 @@ function catalogResults() {
   if(listingSets){
     if(!catalogueSets.length)return empty('sets','No sets available','This language has no sets in the source catalogue yet.','','');
     const display=catalogueSets.slice((searchPage-1)*CATALOGUE_PAGE_SIZE,searchPage*CATALOGUE_PAGE_SIZE);
-    return `<div class="result-note"><span>${num(catalogueSets.length)} sets · ${esc(languageLabel(language))}</span></div><div class="set-grid">${display.map(set=>`<button class="set-tile" data-set="${esc(set.id)}" data-lang="${esc(language)}"><div class="set-tile-top">${icon('sets')}<span class="set-code">${esc(set.id)}</span></div><h3>${esc(catalogueSetName(set.name,set.id,language))}</h3>${catalogueSetName(set.name,set.id,language)!==set.name?`<p lang="${esc(language)}">${esc(set.name)}</p>`:''}${Number.isInteger(set.cardCount?.total)?`<p>${num(set.cardCount.total)} cards in the catalogue</p>`:''}</button>`).join('')}</div>${cataloguePagination(searchPage*CATALOGUE_PAGE_SIZE>=catalogueSets.length)}`;
+    return `<div class="result-note"><span>${setCount(catalogueSets.length,'set')} · ${esc(languageLabel(language))}</span></div><div class="set-grid">${display.map(set=>setDirectoryTile(set,language)).join('')}</div>${cataloguePagination(searchPage*CATALOGUE_PAGE_SIZE>=catalogueSets.length)}`;
   }
   if(!query&&!setView&&catalogueInput.trim())return empty('search','Keep typing','Enter at least two characters to search as you type.','','');
   const usingFeatured=!query&&!setView;
@@ -491,7 +510,7 @@ function catalogResults() {
     return `${availability}<div class="result-note"><span>Results for “${esc(query)}”${scope}</span><span>${loadingMoreEditions?'<span role="status">Checking more editions…</span>':`${num(editions.length)} editions`}</span></div><div class="card-grid collection-grid">${editions.map(editionTile).join('')}</div>${searchMoreError?`<p class="notice warning">${esc(searchMoreError)}</p>`:''}${loadMore}`;
   }
   const display=setView?rows.slice((searchPage-1)*CATALOGUE_PAGE_SIZE,searchPage*CATALOGUE_PAGE_SIZE):rows;
-  return `<div class="result-note"><span>${usingFeatured?'Collector favorites · English cards':`${num(rows.length)} cards in ${esc(catalogueSetName(setView.name,setView.id,language))}`}</span></div><div class="card-grid collection-grid">${display.map(c=>cardTile(c)).join('')}</div>${usingFeatured?'<p class="card-footer-note">Featured snapshot dates are shown in card details.</p>':cataloguePagination(searchPage*CATALOGUE_PAGE_SIZE>=rows.length)}`;
+  return `<div class="result-note"><span>${usingFeatured?'Collector favorites · English cards':setCount(rows.length,'card')}</span></div><div class="card-grid collection-grid">${display.map(c=>cardTile(c)).join('')}</div>${usingFeatured?'<p class="card-footer-note">Featured snapshot dates are shown in card details.</p>':cataloguePagination(searchPage*CATALOGUE_PAGE_SIZE>=rows.length)}`;
 }
 function cataloguePagination(lastPage) {
   return `<div class="pagination"><button class="button subtle small-button" data-action="previous-page" ${searchPage===1?'disabled':''}>Previous</button><span>Page ${searchPage}</span><button class="button subtle small-button" data-action="next-page" ${lastPage?'disabled':''}>Next</button></div>`;
@@ -499,13 +518,13 @@ function cataloguePagination(lastPage) {
 
 function setHub() {
   const region=setRegion(hubLang);
-  const name=hubSet?catalogueSetName(hubSet.name,hubSet.id,hubLang):'Sets';
+  const title=hubSet?setIdentity(hubSet,hubLang):'Sets';
   const summary=hubSet?[hubSet.displayCode,languageLabel(hubLang),hubSet.releaseDate&&dateLabel(hubSet.releaseDate)].filter(Boolean).join(' · '):'Browse Pokémon TCG and OCG releases and open their card checklists.';
   const regionButtons=Object.entries(EDITION_LABELS).map(([value,label])=>`<button class="chip ${value===region?'active':''}" data-hub-region="${value}" aria-pressed="${value===region}">${label}</button>`).join('');
   const languages=CATALOGUE_LANGUAGES.filter(({code})=>setRegion(code)===region);
   const languageOptions=languages.map(({code,label})=>`<option value="${code}" ${code===hubLang?'selected':''}>${label}</option>`).join('');
   const sorts=hubId?[['number','Card number'],['price','Highest price']]:[['release','Newest first'],['name','Name A–Z']];
-  return `${hubId?'<button class="text-button set-hub-back" data-action="open-set-hub">All sets</button>':''}${heading(esc(name),esc(summary))}
+  return `${hubId?'<button class="text-button set-hub-back" data-action="open-set-hub">All sets</button>':''}${heading(title,esc(summary))}
     ${hubId?'':`<div class="chips set-hub-regions" aria-label="Catalogue region" role="group">${regionButtons}</div>`}
     <div class="toolbar set-hub-toolbar"><div class="search-field">${icon('search')}<input type="search" id="set-hub-query" aria-label="${hubId?'Search cards in this set':'Search sets'}" placeholder="${hubId?'Card name or number…':'Set name or code…'}" value="${esc(hubQuery)}" autocomplete="off" maxlength="100"></div><div class="toolbar-group">${hubId?'':`<select id="set-hub-lang" aria-label="Set language">${languageOptions}</select>`}<select id="set-hub-sort" aria-label="${hubId?'Sort cards':'Sort sets'}">${sorts.map(([value,label])=>`<option value="${value}" ${value===hubSort?'selected':''}>${label}</option>`).join('')}</select></div></div>
     <div id="set-hub-results" aria-busy="${hubLoading}">${setHubResults()}</div>`;
@@ -520,8 +539,7 @@ function setHubResults() {
   const pages=Math.ceil(matches.length/CATALOGUE_PAGE_SIZE);
   const pagination=pages>1?`<div class="pagination"><button class="button subtle small-button" data-action="hub-previous" ${hubPage===1?'disabled':''}>Previous</button><span>Page ${hubPage} of ${pages}</span><button class="button subtle small-button" data-action="hub-next" ${hubPage>=pages?'disabled':''}>Next</button></div>`:'';
   if(!hubId){
-    const tiles=visible.map(set=>`<button class="set-tile set-directory-tile" data-hub-set="${esc(set.id)}" data-lang="${hubLang}"><span class="set-tile-top">${icon('sets')}<span class="set-code">${esc(set.code||set.id)}</span></span><h3>${esc(catalogueSetName(set.name,set.id,hubLang))}</h3><p>${[set.releaseDate&&dateLabel(set.releaseDate),Number.isInteger(set.total)&&`${num(set.total)} cards`].filter(Boolean).map(esc).join(' · ')}</p></button>`).join('');
-    return `<div class="result-note"><span>${num(matches.length)} sets</span></div><div class="set-grid">${tiles}</div>${pagination}`;
+    return `<div class="result-note"><span>${setCount(matches.length,'set')}</span></div><div class="set-grid">${visible.map(set=>setDirectoryTile(set,hubLang,true)).join('')}</div>${pagination}`;
   }
   const owned=new Map();
   for(const card of state.collection){
@@ -534,7 +552,7 @@ function setHubResults() {
     const quantity=owned.get(card.id.toLowerCase()), title=catalogueCardTitle(card);
     return `<article class="pokemon-card"><button class="card-open set-checklist-card" data-hub-card="${esc(card.id)}" aria-label="View ${esc(title)} · #${esc(card.localId)}"><div class="card-art">${art(card)}${quantity?`<span class="card-badge">${num(quantity)} owned</span>`:''}</div><div class="card-name">${esc(title)}</div><div class="card-set">${esc([card.localId&&`#${card.localId}`,card.rarity].filter(Boolean).join(' · '))}</div><div class="set-checklist-price ${card.reference?'':'muted'}">${card.reference?euro(card.reference.amount):'Price unavailable'}</div></button></article>`;
   }).join('');
-  return `<div class="set-checklist-summary"><strong>${num(collected)} / ${num(hubSet.cards.length)} collected</strong><span>${hubSet.marketDate?`Cardmarket trend · ${esc(dateLabel(hubSet.marketDate))}`:'Prices appear when a market reference is available.'}</span></div><div class="result-note"><span>${num(matches.length)} cards</span></div><div class="card-grid collection-grid">${cards}</div>${pagination}`;
+  return `<div class="set-checklist-summary"><strong>${num(collected)} / ${num(hubSet.cards.length)} collected</strong><span>${hubSet.marketDate?`Cardmarket trend · ${esc(dateLabel(hubSet.marketDate))}`:'Prices appear when a market reference is available.'}</span></div><div class="result-note"><span>${setCount(matches.length,'card')}</span></div><div class="card-grid collection-grid">${cards}</div>${pagination}`;
 }
 
 function updateSetHub() {
@@ -575,8 +593,11 @@ async function browseCatalogueSets() {
   listingSets=true;setView=null;lastSetRequest=null;query='';catalogueInput='';searchPage=1;searching=true;searchError='';
   if(page==='catalog')render();
   try {
-    const sets=await getSets(catalogueSetsLanguage);
-    if(ticket===searchTicket)catalogueSets=sets.filter(set=>typeof set?.id==='string'&&typeof set.name==='string').reverse();
+    const lang=catalogueSetsLanguage;
+    const [sets,directory]=await Promise.all([getSets(lang),setCatalogueDocument(`index/${lang}`)]);
+    const artwork=new Map((directory?.sets||[]).map(set=>[set.id,set]));
+    if(ticket===searchTicket)catalogueSets=sets.filter(set=>typeof set?.id==='string'&&typeof set.name==='string')
+      .map(set=>withSetArtwork(set,artwork.get(set.id))).reverse();
   }catch(error){if(ticket===searchTicket)searchError=error.message;}
   finally{if(ticket===searchTicket){searching=false;updateCatalog();}}
 }
@@ -659,7 +680,12 @@ async function browseSet(id,language) {
   const ticket=cancelCatalogueSearch();
   const setLanguage=catalogueSetLanguage(language||catalogueViewLanguage());
   listingSets=false;lastSetRequest={id,lang:setLanguage};query='';catalogueInput='';searchPage=1;searching=true;searchError='';setView=null;navigate('catalog');
-  try {const data=await getSet(id,setLanguage);if(ticket!==searchTicket)return;setView=data;searchResults=data.cards.map(c=>({...c,lang:setLanguage,setId:data.id,setName:data.name}));}
+  try {
+    const [data,directory]=await Promise.all([getSet(id,setLanguage),setCatalogueDocument(`index/${setLanguage}`)]);
+    if(ticket!==searchTicket)return;
+    setView=withSetArtwork(data,directory?.sets?.find(set=>set.id===id));
+    searchResults=data.cards.map(c=>({...c,lang:setLanguage,setId:data.id,setName:data.name}));
+  }
   catch(error){if(ticket!==searchTicket)return;searchError=error.message;}
   finally{if(ticket===searchTicket){searching=false;if(page==='catalog')render();}}
 }
@@ -1210,7 +1236,22 @@ window.addEventListener('storage',event=>{
   try{state=event.newValue?normalizeState(JSON.parse(event.newValue)):emptyState();selectedEntries.clear();closeModal();render();toast('Your vault was updated in another tab.');}
   catch{toast('Another tab saved unreadable data. Export your current vault before closing.');}
 });
-document.addEventListener('error',event=>{if(event.target instanceof HTMLImageElement){const img=event.target;img.hidden=true;img.parentElement?.classList.add('art-unavailable');}},true);
+document.addEventListener('load',event=>{
+  if(event.target instanceof HTMLImageElement&&event.target.dataset.setMark)event.target.classList.add('set-mark-loaded');
+},true);
+document.addEventListener('error',event=>{
+  const img=event.target;
+  if(!(img instanceof HTMLImageElement))return;
+  if(img.dataset.fallbackSymbol){
+    const symbol=img.dataset.fallbackSymbol;
+    delete img.dataset.fallbackSymbol;
+    img.dataset.setMark='symbol';
+    img.src=symbol;
+    return;
+  }
+  img.hidden=true;
+  img.parentElement?.classList.add('art-unavailable');
+},true);
 
 setupInstallation(()=>{
   const button=document.querySelector('[data-action="install-app"]');

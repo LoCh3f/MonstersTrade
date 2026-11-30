@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { buildCatalogue } from '../scripts/set-catalogue-data.mjs';
 import { createPublication, fetchProvider } from '../scripts/sync-set-catalogue.mjs';
 import { handleSetCatalogue } from '../worker/set-catalogue.js';
-import { filterSetCards, filterSetDirectory, loadFullSet } from '../dist/set-catalogue.js';
+import { filterSetCards, filterSetDirectory, loadFullSet, setArtworkURL } from '../dist/set-catalogue.js';
 
 const latest='2026-11-29T08:00:00.000Z';
 const prior='2026-11-28T08:00:00.000Z';
@@ -46,12 +46,16 @@ test('the next released expansion appears in the catalogue and Top pulls without
     sourceRoot:root,
     download:async path=>{
       if(path==='en/series/tcgp')return {sets:[{id:'A1'}]};
-      if(path.endsWith('/sets'))return [...sets.map(([id,name])=>({id,name,cardCount:{total:1}})),{id:'A1',name:'Digital set'}];
+      if(path.endsWith('/sets'))return [...sets.map(([id,name])=>({id,name:`${name} `,cardCount:{total:1}})),{id:'A1',name:'Digital set'}];
       const id=path.split('/').at(-1);
       return {id,name:sets.find(set=>set[0]===id)[1],cards:[{id:`${id}-001`,name:'Pikachu',localId:'001'}]};
     },
     loadRegional:async(_lang,source)=>({sets:[{id:`${source}/regional-checklist`,name:'Regional set',released:{date:'2026-01'}}],
       cards:[{set:`${source}/regional-checklist`,id:'1',name:'Pikachu'}]}),
+    loadSetArtwork:async category=>[
+      {name:'Another expansion',printedCode:'newest EN',logo:'a'.repeat(32)},
+      {name:'Incoming release',printedCode:'newest EN',logo:category==='italian'?'b'.repeat(32):'c'.repeat(32)},
+    ],
     marketProducts:{version:1,products},marketGuide:{version:1,createdAt:prior,priceGuides},
   };
   const old=(await buildCatalogue({...options,now:new Date(prior)})).docs;
@@ -60,9 +64,21 @@ test('the next released expansion appears in the catalogue and Top pulls without
   assert.deepEqual(updated.get('top-pulls').sets.map(set=>set.id),['newest','set03','set02']);
   assert.deepEqual(updated.get('top-pulls').sets[0].cards,[]);
   assert.equal(updated.get('checklist/en/newest').cards[0].id,'newest-001');
+  const italianSet=updated.get('index/it').sets.find(set=>set.id==='newest');
+  assert.equal(italianSet.name,'Incoming release');
+  assert.equal(italianSet.logo,`https://img.cardcorpus.com/s1/480/${'b'.repeat(32)}.avif`);
+  assert.equal(updated.get('checklist/it/newest').logo,italianSet.logo);
+  assert.equal(updated.get('metadata').artworkVersion,1);
   assert.equal(updated.get('prices/set03').prices['set03-001'].productId,1002);
   assert.deepEqual(updated.get('prices/newest').prices,{});
   assert.equal(updated.get('regional/ko/cc-ko-regional-checklist').cards[0].id,'cc-ko-regional-checklist-1');
+});
+
+test('set artwork URLs accept only supported assets and complete extensionless TCGdex URLs',()=>{
+  assert.equal(setArtworkURL('https://assets.tcgdex.net/en/base/base1/logo','logo'),
+    'https://assets.tcgdex.net/en/base/base1/logo.webp');
+  assert.equal(setArtworkURL('https://assets.tcgdex.net/en/base/base1/logo','symbol'),'');
+  assert.equal(setArtworkURL('https://assets.tcgdex.net.example.org/logo.webp','logo'),'');
 });
 
 test('the Worker serves only a complete, current catalogue and a failed generation leaves it readable',async t=>{

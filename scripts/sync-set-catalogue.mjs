@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { experimental_readRawConfig } from 'wrangler';
 import { deploymentPlan } from './deploy.mjs';
-import { buildCatalogue } from './set-catalogue-data.mjs';
+import { buildCatalogue, SET_CATALOGUE_METADATA } from './set-catalogue-data.mjs';
 
 const require=createRequire(import.meta.url);
 const wrangler=join(dirname(require.resolve('wrangler/package.json')),'bin/wrangler.js');
@@ -72,6 +72,7 @@ async function fetchCatalogue(temporary){
   const snapshot=await buildCatalogue({
     sourceRoot:temporary,
     download:(path,options)=>fetchProvider(`${api}/${path}`,options),
+    loadSetArtwork:async category=>(await fetchProvider(`${raw}/sets/${category}.json`)).sets,
     loadRegional:async(_code,category)=>{
       const [sets,cards]=await Promise.all([fetchProvider(`${raw}/sets/${category}.json`),fetchProvider(`${raw}/cards/${category}.json`)]);
       return {sets:sets.sets,cards:cards.cards};
@@ -132,14 +133,17 @@ async function publish(snapshot,configuration,temporary){
 
 async function main(args){
   const [mode,argument]=args;
-  if(args.length!==2||!['--output','--publish','--seed-if-empty'].includes(mode)||!argument)
-    throw new Error('Use --output FILE, --publish TARGET, or --seed-if-empty CONFIG.');
+  if(args.length!==2||!['--output','--publish','--seed'].includes(mode)||!argument)
+    throw new Error('Use --output FILE, --publish TARGET, or --seed CONFIG.');
   const temporary=await mkdtemp(join(tmpdir(),'monstertrade-catalogue-'));
   try{
-    if(mode==='--seed-if-empty'){
+    if(mode==='--seed'){
       const config=resolve(argument);
+      const currentFormat=`SELECT 1 AS ready FROM set_catalogue_current AS c
+        JOIN set_catalogue_documents AS d ON d.generation=c.generation
+        WHERE c.id=1 AND d.path='metadata' AND d.position=0 AND d.payload=${literal(JSON.stringify(SET_CATALOGUE_METADATA))}`;
       const result=run(process.execPath,[wrangler,'d1','execute','PRICES_DB','--remote','--config',config,
-        '--command','SELECT generation FROM set_catalogue_current WHERE id=1','--json'],{capture:true});
+        '--command',currentFormat,'--json'],{capture:true});
       if(JSON.parse(result)[0]?.results?.length)return;
       await publish(await fetchCatalogue(temporary),config,temporary);
       return;
