@@ -7,6 +7,14 @@ const normalize=value=>String(value??'').normalize('NFKD').replace(/\p{M}/gu,'')
 export const setRegion=lang=>marketLanguage(lang)==='en'?'tcg':'ocg';
 const snapshots=new Map(),pending=new Map();
 
+export function setArtworkURL(value,kind) {
+  if(typeof value!=='string')return '';
+  if(/^[a-f0-9]{32}$/.test(value))return `https://img.cardcorpus.com/s1/480/${value}.avif`;
+  if(/^https:\/\/img\.cardcorpus\.com\/s1\/480\/[a-f0-9]{32}\.avif$/.test(value))return value;
+  const match=value.match(/^(https:\/\/assets\.tcgdex\.net\/(?:[\w.-]+\/)+(logo|symbol))(?:\.(webp|png|jpg))?$/);
+  return match&&match[2]===kind?`${match[1]}.${match[3]||'webp'}`:'';
+}
+
 export async function setCatalogueDocument(path) {
   const saved=snapshots.get(path);
   if(saved&&saved.until>Date.now())return saved.data;
@@ -38,6 +46,7 @@ export function mergeSetDirectories(provider,regional) {
   return [...provider.map(set=>{
     const alternative=codes.get(normalize(set.id));
     return alternative?{...alternative,...set,releaseDate:set.releaseDate||alternative.releaseDate,
+      logo:set.logo||alternative.logo,symbol:set.symbol||alternative.symbol,
       total:Math.max(set.total||0,alternative.total||0),fallbackId:alternative.id}:set;
   }),...regional.filter(set=>{
     const code=normalize(set.code).split(' ')[0];
@@ -87,7 +96,8 @@ export async function loadFullSet(id,lang,entry) {
   if(!cards?.cards.length&&entry?.fallbackId)cards=await regionalSet(entry.fallbackId,lang);
   const market=await priceTask;
   const marketDate=Number.isFinite(Date.parse(market?.marketDate))?market.marketDate:'';
-  return {...entry,...cards,displayCode:entry?.code||cards?.abbreviation?.official||id,marketDate,
+  return {...entry,...cards,logo:entry?.logo||cards.logo,symbol:entry?.symbol||cards.symbol,
+    displayCode:entry?.code||cards?.abbreviation?.official||id,marketDate,
     cards:cards.cards.map(card=>{
       return {...card,lang,setId:card.setId||cards.id,setName:card.setName||cards.name,setTotal:card.setTotal||cards.cardCount?.total||cards.cards.length,
         rarity:card.rarity||market?.rarities?.[card.id.toLowerCase()]||'',
