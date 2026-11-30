@@ -1,5 +1,5 @@
 const cachePrefix = 'monstertrade-static-';
-const cacheName = `${cachePrefix}v7`;
+const cacheName = `${cachePrefix}v8`;
 const scope = self.registration.scope;
 const launchURL = new URL(scope);
 const indexURL = new URL('index.html', scope);

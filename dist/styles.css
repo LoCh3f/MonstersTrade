@@ -185,8 +185,26 @@ dialog:not(.modal-small){width:min(860px,calc(100vw - 32px))}.modal-columns{grid
 .home-pull-price { font-size: 24px; font-weight: 750; }
 .set-hub-back { margin-bottom: 12px; min-height: 36px; }
 .set-hub-regions { margin-bottom: 14px; }
-.set-directory-tile { height: 100%; min-width: 0; }
-.set-directory-tile h3 { overflow-wrap: anywhere; }
+.set-directory-tile { display: grid; align-content: start; gap: 10px; height: 100%; min-width: 0; }
+.set-directory-tile .set-code { justify-self: start; }
+.set-tile-title { display: grid; align-items: center; min-height: 48px; font-size: 16px; font-weight: 700; }
+.set-tile-meta { color: var(--muted); font-size: 12px; }
+.set-identity { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.set-identity-name { overflow-wrap: anywhere; }
+.set-native-name { display: block; color: var(--muted); font-size: 12px; font-weight: 500; margin-top: 4px; }
+.set-mark { width: min(100%, 144px); height: 48px; object-fit: contain; object-position: left center; }
+.set-mark[data-set-mark="symbol"] { flex: none; width: 26px; height: 26px; }
+.set-mark:not(.set-mark-loaded) { position: absolute; inset: 0 auto auto 0; opacity: 0; }
+.set-identity:has(.set-mark-loaded[data-set-mark="logo"]) .set-identity-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.page-heading .set-mark[data-set-mark="logo"] { width: min(55vw, 230px); height: 72px; }
+.page-heading .set-mark[data-set-mark="symbol"] { width: 40px; height: 40px; }
 .set-checklist-card { height: 100%; }
 .set-checklist-price { margin-top: 8px; font-size: 13px; font-weight: 700; }
 .set-checklist-price.muted { font-size: 11px; font-weight: 500; }

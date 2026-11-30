@@ -141,10 +141,12 @@ test('set browsing shows identifying codes when a Japanese title has no translat
   });
   handlers.get('change')({ target: { id: 'catalog-lang', value: 'ja' } });
   await new Promise(setImmediate);
-  assert.match(node('#catalog-results').innerHTML, /<h3>Set SV7a<\/h3><p lang="ja">楽園ドラゴーナ/);
+  assert.match(node('#catalog-results').innerHTML, /1 set · Japanese/);
+  assert.match(node('#catalog-results').innerHTML, /class="set-identity-name">Set SV7a<span class="set-native-name" lang="ja">楽園ドラゴーナ/);
 
   await handlers.get('click')({ target: { closest: () => ({ dataset: { set: 'SV7a', lang: 'ja' } }) } });
   assert.match(node('#app').innerHTML, /class="card-name">Card #060</);
+  assert.match(node('#app').innerHTML, /<span>1 card<\/span>/);
   assert.match(node('#app').innerHTML, /lang="ja">ナイトストレッチャー/);
 });
 
