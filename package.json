@@ -20,6 +20,6 @@
     "test:smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
-    "wrangler": "4.168.0"
+    "wrangler": "4.171.0"
   }
 }
